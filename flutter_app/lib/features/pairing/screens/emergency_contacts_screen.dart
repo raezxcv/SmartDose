@@ -49,7 +49,8 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
   ) {
     final name = caregiver['caregiverName'] as String? ?? 'Caregiver';
     final email = caregiver['caregiverEmail'] as String? ?? '';
-    final phone = caregiver['caregiverPhone'] as String? ?? caregiver['phone'] as String? ?? '';
+    final rawPhone = (caregiver['caregiverPhone'] ?? caregiver['phone'] ?? '').toString().trim();
+    final phone = rawPhone.contains('@') ? '' : rawPhone;
     final relationship = caregiver['relationship'] as String? ?? 'Primary Caregiver';
     final photo = caregiver['caregiverPhoto'] as String? ?? caregiver['photoUrl'] as String?;
 
@@ -152,19 +153,22 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                         color: emerald,
                       ),
                     ),
-                    if (phone.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Icon(Icons.phone_outlined, size: 13, color: secondaryTextColor),
-                          const SizedBox(width: 4),
-                          Text(
-                            phone,
-                            style: TextStyle(fontSize: 12, color: secondaryTextColor),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(Icons.phone_outlined, size: 13, color: secondaryTextColor),
+                        const SizedBox(width: 4),
+                        Text(
+                          phone.isNotEmpty ? phone : 'No phone number available',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: secondaryTextColor,
+                            fontStyle: phone.isEmpty ? FontStyle.italic : FontStyle.normal,
                           ),
-                        ],
-                      ),
-                    ] else if (email.isNotEmpty) ...[
+                        ),
+                      ],
+                    ),
+                    if (email.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Row(
                         children: [
@@ -448,8 +452,10 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                                       .add(contactData);
                                 }
 
-                                if (mounted) {
+                                if (ctx.mounted) {
                                   Navigator.pop(ctx);
+                                }
+                                if (mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(existingContact != null
@@ -935,7 +941,8 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                               final data = doc.data();
                               final id = doc.id;
                               final name = data['name'] as String? ?? 'Contact';
-                              final phone = data['phone'] as String? ?? '';
+                              final rawPhone = (data['phone'] ?? '').toString().trim();
+                              final phone = rawPhone.contains('@') ? '' : rawPhone;
                               final relationship =
                                   data['relationship'] as String? ?? 'Caregiver';
 
@@ -1004,11 +1011,12 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                                                   size: 14, color: secondaryTextColor),
                                               const SizedBox(width: 4),
                                               Text(
-                                                phone,
+                                                phone.isNotEmpty ? phone : 'No phone number available',
                                                 style: TextStyle(
                                                   fontSize: 13,
                                                   color: secondaryTextColor,
                                                   fontWeight: FontWeight.w500,
+                                                  fontStyle: phone.isEmpty ? FontStyle.italic : FontStyle.normal,
                                                 ),
                                               ),
                                             ],

@@ -238,6 +238,23 @@ class _LinkedAccountScreenState extends State<LinkedAccountScreen> {
             ),
           ),
           const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF374151) : const Color(0xFFF3F4F6),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+            ),
+            child: Text(
+              'Not Connected',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: secondaryTextColor,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Text(
             widget.isCaregiver ? 'No Patient Linked' : 'No Caregiver Linked',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: primaryTextColor),
@@ -340,7 +357,7 @@ class _LinkedAccountScreenState extends State<LinkedAccountScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Role-Based Pairing Active',
+                    'Connected',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -428,7 +445,7 @@ class _LinkedAccountScreenState extends State<LinkedAccountScreen> {
                 const SizedBox(height: 10),
                 _buildInfoRow('Linked Since', formattedDate, primaryTextColor, secondaryTextColor),
                 const SizedBox(height: 10),
-                _buildInfoRow('Status', 'Active & Synchronized', primaryTextColor, secondaryTextColor, isStatus: true),
+                _buildInfoRow('Status', 'Connected', primaryTextColor, secondaryTextColor, isStatus: true),
               ],
             ),
           ),

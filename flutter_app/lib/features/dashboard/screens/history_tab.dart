@@ -46,6 +46,15 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         .snapshots();
   }
 
+  Stream<QuerySnapshot<Map<String, dynamic>>>? get _schedulesStream {
+    final uid = _uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance
+        .collection('schedules')
+        .where('patientUid', isEqualTo: uid)
+        .snapshots();
+  }
+
   // For the weekly chart — always last 7 days regardless of filter
   Stream<QuerySnapshot<Map<String, dynamic>>>? get _weeklyLogsStream {
     final uid = _uid;
@@ -65,15 +74,51 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
     final photoUrl = item['capturedPhotoUrl'] ?? item['imageUrl'];
     final irVerified = item['irVerified'] as bool? ?? false;
     final comp = item['compartment'] ?? item['compCode'] ?? '';
+    final reason = item['reason'] as String?;
+    final eventType = item['type'] as String? ?? 'medication';
 
     final theme = Theme.of(context);
     final cardBgColor = theme.colorScheme.surface;
     final primaryTextColor = theme.colorScheme.onSurface;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.65);
 
-    Color statusColor = status == 'late'
-        ? const Color(0xFFD97706)
-        : (status == 'missed' ? const Color(0xFFEF4444) : const Color(0xFF059669));
+    Color statusColor;
+    String statusLabel;
+    switch (status) {
+      case 'dispensed':
+        statusColor = const Color(0xFF2563EB);
+        statusLabel = 'Dispensed';
+        break;
+      case 'late':
+        statusColor = const Color(0xFFD97706);
+        statusLabel = 'Taken Late';
+        break;
+      case 'missed':
+        statusColor = const Color(0xFFEF4444);
+        statusLabel = 'Missed Dose';
+        break;
+      case 'expired':
+        statusColor = const Color(0xFFEA580C);
+        statusLabel = 'Expired';
+        break;
+      case 'failed':
+      case 'error':
+      case 'compartment_mismatch':
+      case 'out_of_stock':
+      case 'dispense_blocked':
+        statusColor = const Color(0xFFDC2626);
+        statusLabel = status == 'compartment_mismatch'
+            ? 'Mismatch Error'
+            : (status == 'out_of_stock' ? 'Out of Stock' : 'Dispense Failed');
+        break;
+      case 'emergency':
+        statusColor = const Color(0xFFDC2626);
+        statusLabel = 'Emergency Dispense';
+        break;
+      default:
+        statusColor = const Color(0xFF059669);
+        statusLabel = 'Taken';
+    }
 
     showModalBottomSheet(
       context: context,
@@ -105,10 +150,15 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   ),
                 ],
               ),
-              if (dosage.isNotEmpty || timeStr.isNotEmpty || comp.isNotEmpty) ...[
+              if (dosage.isNotEmpty || timeStr.isNotEmpty || comp.isNotEmpty || eventType != 'medication') ...[
                 const SizedBox(height: 4),
                 Text(
-                  [if (dosage.isNotEmpty) dosage, if (timeStr.isNotEmpty) timeStr, if (comp.isNotEmpty) comp].join(' · '),
+                  [
+                    if (eventType != 'medication') eventType.toUpperCase(),
+                    if (dosage.isNotEmpty) dosage,
+                    if (timeStr.isNotEmpty) timeStr,
+                    if (comp.isNotEmpty) comp,
+                  ].join(' · '),
                   style: TextStyle(fontSize: 14, color: secondaryTextColor),
                 ),
               ],
@@ -194,12 +244,28 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            status[0].toUpperCase() + status.substring(1),
+                            statusLabel,
                             style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: statusColor),
                           ),
                         ),
                       ],
                     ),
+                    if (reason != null && reason.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFFEF4444)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              reason,
+                              style: const TextStyle(fontSize: 12, color: Color(0xFFEF4444), fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -563,8 +629,8 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _historyLogsStream,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+      builder: (context, logsSnapshot) {
+        if (logsSnapshot.connectionState == ConnectionState.waiting) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
@@ -573,88 +639,170 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
           );
         }
 
-        final range = _dateRange;
-        final allDocs = snapshot.data?.docs ?? [];
-        final docs = allDocs.where((doc) {
-          final ts = doc.data()['timestamp'] as Timestamp?;
-          if (ts == null) return false;
-          final date = ts.toDate();
-          return (date.isAfter(range.start.subtract(const Duration(seconds: 1))) || date.isAtSameMomentAs(range.start)) &&
-                 date.isBefore(range.end);
-        }).toList();
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _schedulesStream,
+          builder: (context, schedSnapshot) {
+            final range = _dateRange;
+            final now = DateTime.now();
+            final today = DateTime(now.year, now.month, now.day);
+            final yesterday = today.subtract(const Duration(days: 1));
 
-        docs.sort((a, b) {
-          final tsA = a.data()['timestamp'] as Timestamp?;
-          final tsB = b.data()['timestamp'] as Timestamp?;
-          if (tsA == null || tsB == null) return 0;
-          return tsB.compareTo(tsA);
-        });
+            final List<Map<String, dynamic>> allEvents = [];
+            final Set<String> seenEventKeys = {};
 
-        if (docs.isEmpty) {
-          return Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(color: cardBgColor, borderRadius: BorderRadius.circular(24)),
-            child: Column(
-              children: [
-                Icon(Icons.history_rounded, size: 48, color: secondaryTextColor.withValues(alpha: 0.4)),
-                const SizedBox(height: 16),
-                Text('No records found',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor)),
-                const SizedBox(height: 8),
-                Text(
-                  'No dispensing records for this period yet.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: secondaryTextColor),
+            // 1. Ingest all persisted dispensingLogs within date range
+            final logDocs = logsSnapshot.data?.docs ?? [];
+            for (final doc in logDocs) {
+              final data = doc.data();
+              final ts = data['timestamp'] as Timestamp?;
+              if (ts == null) continue;
+              final date = ts.toDate();
+              if ((date.isAfter(range.start.subtract(const Duration(seconds: 1))) ||
+                      date.isAtSameMomentAs(range.start)) &&
+                  date.isBefore(range.end)) {
+                final docId = doc.id;
+                final eventMap = {...data, 'docId': docId};
+                allEvents.add(eventMap);
+                seenEventKeys.add(docId);
+              }
+            }
+
+            // 2. Derive missed/expired scheduled doses if not already in dispensingLogs
+            final schedDocs = schedSnapshot.data?.docs ?? [];
+            final effectiveEnd = range.end.isBefore(now) ? range.end : now;
+
+            for (final schedDoc in schedDocs) {
+              final schedData = schedDoc.data();
+              final rawTime = schedData['scheduledTime'] as Timestamp?;
+              if (rawTime == null) continue;
+              final timeOfDay = rawTime.toDate();
+              final medName = (schedData['medicationName'] as String? ?? '').trim();
+              final comp = schedData['compartment'] ?? schedData['compCode'] ?? '';
+
+              // Check days in range up to today
+              int daysCount = effectiveEnd.difference(range.start).inDays + 1;
+              for (int d = 0; d < daysCount; d++) {
+                final dayCursor = range.start.add(Duration(days: d));
+                final scheduledDoseTime = DateTime(
+                  dayCursor.year,
+                  dayCursor.month,
+                  dayCursor.day,
+                  timeOfDay.hour,
+                  timeOfDay.minute,
+                );
+
+                // Dose must be in the past by at least 30 minutes to be marked as missed
+                if (scheduledDoseTime.isBefore(now.subtract(const Duration(minutes: 30))) &&
+                    (scheduledDoseTime.isAfter(range.start.subtract(const Duration(seconds: 1))) ||
+                        scheduledDoseTime.isAtSameMomentAs(range.start)) &&
+                    scheduledDoseTime.isBefore(range.end)) {
+                  // Check if there is an existing log for this medication around this time
+                  final hasMatchingLog = allEvents.any((ev) {
+                    final evTs = ev['timestamp'] as Timestamp?;
+                    if (evTs == null) return false;
+                    final evDate = evTs.toDate();
+                    final sameMed = (ev['medicationName'] as String? ?? '')
+                        .trim()
+                        .toLowerCase() ==
+                        medName.toLowerCase();
+                    final diffMin = evDate.difference(scheduledDoseTime).inMinutes.abs();
+                    return sameMed && diffMin <= 60;
+                  });
+
+                  if (!hasMatchingLog) {
+                    final derivedId = 'derived_missed_${schedDoc.id}_${scheduledDoseTime.year}_${scheduledDoseTime.month}_${scheduledDoseTime.day}';
+                    if (!seenEventKeys.contains(derivedId)) {
+                      seenEventKeys.add(derivedId);
+                      allEvents.add({
+                        'docId': derivedId,
+                        'medicationName': medName,
+                        'dosage': schedData['dosage'] ?? '',
+                        'compartment': comp,
+                        'status': 'missed',
+                        'type': 'missed_dose',
+                        'reason': 'Scheduled dose time passed with no confirmed intake or dispensing',
+                        'timestamp': Timestamp.fromDate(scheduledDoseTime),
+                        'isDerived': true,
+                      });
+                    }
+                  }
+                }
+              }
+            }
+
+            // Sort newest first
+            allEvents.sort((a, b) {
+              final tsA = a['timestamp'] as Timestamp?;
+              final tsB = b['timestamp'] as Timestamp?;
+              if (tsA == null || tsB == null) return 0;
+              return tsB.compareTo(tsA);
+            });
+
+            if (allEvents.isEmpty) {
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: cardBgColor,
+                  borderRadius: BorderRadius.circular(24),
                 ),
-              ],
-            ),
-          );
-        }
+                child: Column(
+                  children: [
+                    Icon(Icons.history_rounded, size: 48, color: secondaryTextColor.withValues(alpha: 0.4)),
+                    const SizedBox(height: 16),
+                    Text('No records found',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor)),
+                    const SizedBox(height: 8),
+                    Text(
+                      'No medication events recorded for this period yet.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: secondaryTextColor),
+                    ),
+                  ],
+                ),
+              );
+            }
 
-        // Group logs by day label
-        final Map<String, List<Map<String, dynamic>>> grouped = {};
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
-        final yesterday = today.subtract(const Duration(days: 1));
+            // Group events by day label
+            final Map<String, List<Map<String, dynamic>>> grouped = {};
+            for (final ev in allEvents) {
+              final ts = ev['timestamp'] as Timestamp?;
+              if (ts == null) continue;
+              final date = ts.toDate();
+              final dayDate = DateTime(date.year, date.month, date.day);
 
-        for (final doc in docs) {
-          final data = {...doc.data(), 'docId': doc.id};
-          final ts = data['timestamp'] as Timestamp?;
-          if (ts == null) continue;
-          final date = ts.toDate();
-          final dayDate = DateTime(date.year, date.month, date.day);
+              String label;
+              if (dayDate == today) {
+                label = 'Today';
+              } else if (dayDate == yesterday) {
+                label = 'Yesterday';
+              } else {
+                label = DateFormat('EEEE, MMM d').format(dayDate);
+              }
 
-          String label;
-          if (dayDate == today) {
-            label = 'Today';
-          } else if (dayDate == yesterday) {
-            label = 'Yesterday';
-          } else {
-            label = DateFormat('EEEE, MMM d').format(dayDate);
-          }
+              grouped.putIfAbsent(label, () => <Map<String, dynamic>>[]).add(ev);
+            }
 
-          grouped.putIfAbsent(label, () => <Map<String, dynamic>>[]).add(data);
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: grouped.entries.map((entry) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12, top: 4),
-                  child: Text(
-                    entry.key,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
-                  ),
-                ),
-                ...entry.value.map((item) => _buildHistoryCard(item)),
-                const SizedBox(height: 8),
-              ],
+              children: grouped.entries.map((entry) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12, top: 4),
+                      child: Text(
+                        entry.key,
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                      ),
+                    ),
+                    ...entry.value.map((item) => _buildHistoryCard(item)),
+                    const SizedBox(height: 8),
+                  ],
+                );
+              }).toList(),
             );
-          }).toList(),
+          },
         );
       },
     );
@@ -668,6 +816,7 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
     final timeStr = ts != null ? DateFormat('hh:mm a').format(ts.toDate()) : '';
     final hasPhoto = (item['capturedPhotoUrl'] ?? item['imageUrl']) != null &&
         (item['capturedPhotoUrl'] ?? item['imageUrl']).isNotEmpty;
+    final comp = item['compartment'] ?? item['compCode'] ?? '';
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -678,25 +827,57 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
     Color bg;
     Color textCol;
     IconData icon;
+    String displayStatus;
 
     switch (status) {
+      case 'dispensed':
+        bg = isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.4) : const Color(0xFFDBEAFE);
+        textCol = const Color(0xFF2563EB);
+        icon = LucideIcons.pill;
+        displayStatus = 'Dispensed';
+        break;
       case 'late':
         bg = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
         textCol = const Color(0xFFF59E0B);
         icon = Icons.access_time_rounded;
+        displayStatus = 'Taken Late';
         break;
       case 'missed':
         bg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
         textCol = const Color(0xFFEF4444);
         icon = Icons.cancel_outlined;
+        displayStatus = 'Missed';
+        break;
+      case 'expired':
+        bg = isDark ? const Color(0xFF7C2D12) : const Color(0xFFFFEDD5);
+        textCol = const Color(0xFFEA580C);
+        icon = Icons.history_toggle_off_rounded;
+        displayStatus = 'Expired';
+        break;
+      case 'failed':
+      case 'error':
+      case 'compartment_mismatch':
+      case 'out_of_stock':
+      case 'dispense_blocked':
+        bg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
+        textCol = const Color(0xFFDC2626);
+        icon = Icons.warning_amber_rounded;
+        displayStatus = status == 'compartment_mismatch'
+            ? 'Mismatch'
+            : (status == 'out_of_stock' ? 'Out of Stock' : 'Failed');
+        break;
+      case 'emergency':
+        bg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
+        textCol = const Color(0xFFDC2626);
+        icon = Icons.emergency_rounded;
+        displayStatus = 'Emergency';
         break;
       default:
         bg = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
         textCol = const Color(0xFF00A36C);
         icon = Icons.check_circle_outline_rounded;
+        displayStatus = 'Taken';
     }
-
-    final displayStatus = status.isNotEmpty ? status[0].toUpperCase() + status.substring(1) : 'Taken';
 
     return GestureDetector(
       onTap: () => _showRecordDetailSheet(item),
@@ -707,7 +888,13 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         decoration: BoxDecoration(
           color: cardBgColor,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03), blurRadius: 10, offset: const Offset(0, 3))],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: Row(
           children: [
@@ -722,14 +909,24 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryTextColor)),
+                  Text(
+                    name,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryTextColor),
+                  ),
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      Text(
-                        [if (dosage.isNotEmpty) dosage, if (timeStr.isNotEmpty) timeStr].join(' · '),
-                        style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                      Expanded(
+                        child: Text(
+                          [
+                            if (dosage.isNotEmpty) dosage,
+                            if (comp.isNotEmpty) comp,
+                            if (timeStr.isNotEmpty) timeStr,
+                          ].join(' · '),
+                          style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                       if (hasPhoto) ...[
                         const SizedBox(width: 6),
@@ -740,11 +937,14 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
-              child: Text(displayStatus,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textCol)),
+              child: Text(
+                displayStatus,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textCol),
+              ),
             ),
           ],
         ),

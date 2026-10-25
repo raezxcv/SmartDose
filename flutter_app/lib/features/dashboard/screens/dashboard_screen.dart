@@ -102,11 +102,13 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   }
 
   final List<int> _tabHistory = [0];
+  String _medsTabSection = 'schedule';
 
-  void _switchTab(int index) {
-    if (_currentIndex != index) {
+  void _switchTab(int index, {String section = 'schedule'}) {
+    if (_currentIndex != index || _medsTabSection != section) {
       setState(() {
         _currentIndex = index;
+        _medsTabSection = section;
         _tabHistory.add(index);
       });
     }
@@ -199,7 +201,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
               PatientHomeTab(
                 displayName: _displayName,
                 userInitials: _userInitials,
-                onGoToMeds: () => _switchTab(1),
+                onGoToMeds: () => _switchTab(1, section: 'schedule'),
+                onGoToInventory: () => _switchTab(1, section: 'inventory'),
                 onGoToHistory: () => _switchTab(2),
                 onGoToAlerts: () => Navigator.push(
                   context,
@@ -211,11 +214,16 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                 unreadCount: _unreadAlertsCount,
                 isCaregiver: false,
               ),
-              const PatientMedsTab(isCaregiver: false),
+              PatientMedsTab(
+                key: ValueKey('patient-$_medsTabSection'),
+                isCaregiver: false,
+                initialSection: _medsTabSection,
+              ),
               const PatientHistoryTab(),
               PatientProfileTab(
                 fallbackName: _displayName,
                 onSignOut: widget.onSignOut,
+                onNavigateToInventory: () => _switchTab(1, section: 'inventory'),
               ),
             ],
           ),

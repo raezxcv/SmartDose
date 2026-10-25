@@ -1,4 +1,21 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "compartments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "deviceId",          "order": "ASCENDING" },
+        { "fieldPath": "compartmentNumber", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "compartments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "patientUid",        "order": "ASCENDING" },
+        { "fieldPath": "compartmentNumber", "order": "ASCENDING" }
+      ]
+    }
+  ],
   "fieldOverrides": []
 }

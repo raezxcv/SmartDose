@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../services/pairing_service.dart';
 import 'confirm_pairing_dialog.dart';
@@ -56,17 +55,31 @@ class ConnectPatientScreen extends StatefulWidget {
 class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
   final MobileScannerController _scannerController = MobileScannerController();
   final PairingService _pairingService = PairingService();
-  final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _manualCodeController = TextEditingController();
 
   bool _isProcessing = false;
   bool _isScanningLocked = false;
+  String? _lastScannedValue;
+  DateTime? _lastScannedTime;
   bool _isTorchOn = false;
   bool _hasCameraPermission = false;
   bool _isCheckingPermission = true;
 
   bool _isCheckingExistingPairing = true;
   Map<String, dynamic>? _existingPairing;
+
+  void _resumeScanning() {
+    if (mounted) {
+      setState(() {
+        _isProcessing = false;
+        _isScanningLocked = false;
+        _lastScannedValue = null;
+      });
+      try {
+        _scannerController.start();
+      } catch (_) {}
+    }
+  }
 
   @override
   void initState() {
@@ -124,60 +137,83 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImageFromGallery() async {
-    if (_isProcessing || _isScanningLocked) return;
 
-    try {
-      final XFile? file = await _imagePicker.pickImage(source: ImageSource.gallery);
-      if (file == null) return;
-
-      setState(() {
-        _isProcessing = true;
-        _isScanningLocked = true;
-      });
-
-      final BarcodeCapture? capture = await _scannerController.analyzeImage(file.path);
-      final barcode = capture?.barcodes.firstOrNull;
-
-      if (barcode != null && barcode.rawValue != null && barcode.rawValue!.trim().isNotEmpty) {
-        await _handleScannedCode(barcode.rawValue!);
-      } else {
-        if (mounted) {
-          setState(() {
-            _isProcessing = false;
-            _isScanningLocked = false;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, color: Colors.white, size: 18),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text('No SmartDose QR code detected in the selected image. Please try another image.'),
-                  ),
-                ],
-              ),
-              backgroundColor: Color(0xFFEF4444),
-              behavior: SnackBarBehavior.floating,
+  void _showValidationErrorDialog(
+    String rawCode,
+    String title,
+    String message, {
+    bool isNetworkError = false,
+    bool isTimeout = false,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Row(
+          children: [
+            Icon(
+              isNetworkError || isTimeout ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+              color: const Color(0xFFEF4444),
+              size: 24,
             ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isProcessing = false;
-          _isScanningLocked = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to read image: $e'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
-      }
-    }
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(fontSize: 14, color: Color(0xFF4B5563), height: 1.4),
+        ),
+        actions: [
+          if (isNetworkError || isTimeout) ...[
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _resumeScanning();
+              },
+              child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280))),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _handleScannedCode(rawCode);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00A36C),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Retry', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ] else ...[
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _resumeScanning();
+              },
+              child: const Text('Try Again', style: TextStyle(color: Color(0xFF6B7280), fontWeight: FontWeight.bold)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _resumeScanning();
+                _showManualEntryDialog();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00A36C),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Enter Code Manually', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   void _showDeviceConnectDialog(String deviceId) {
@@ -201,7 +237,7 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
-              setState(() => _isScanningLocked = false);
+              _resumeScanning();
             },
             child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280))),
           ),
@@ -212,7 +248,7 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Please sign in to link device.')),
                 );
-                setState(() => _isScanningLocked = false);
+                _resumeScanning();
                 return;
               }
               setState(() => _isProcessing = true);
@@ -223,10 +259,7 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
                   patientName: user.displayName ?? 'Patient',
                 );
                 if (mounted) {
-                  setState(() {
-                    _isProcessing = false;
-                    _isScanningLocked = false;
-                  });
+                  _resumeScanning();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('SmartDose Dispenser $deviceId connected successfully!'),
@@ -237,10 +270,7 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
                 }
               } catch (e) {
                 if (mounted) {
-                  setState(() {
-                    _isProcessing = false;
-                    _isScanningLocked = false;
-                  });
+                  _resumeScanning();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(e.toString().replaceAll('Exception: ', '')),
@@ -258,18 +288,27 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
           ),
         ],
       ),
-    );
+    ).then((_) {
+      _resumeScanning();
+    });
   }
 
   Future<void> _handleScannedCode(String rawCode) async {
     if (_isProcessing) return;
+    _isScanningLocked = true;
     setState(() {
       _isProcessing = true;
-      _isScanningLocked = true;
     });
 
     try {
-      final result = await _pairingService.validatePairingToken(rawCode);
+      try {
+        await _scannerController.pause();
+      } catch (_) {}
+
+      final result = await _pairingService.validatePairingToken(rawCode).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => throw TimeoutException('Validation timed out. Please check network connection and try again.'),
+      );
       if (!mounted) return;
 
       setState(() => _isProcessing = false);
@@ -283,6 +322,7 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
       if (result['isAlreadyLinked'] == true) {
         showDialog(
           context: context,
+          barrierDismissible: false,
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: const Row(
@@ -300,47 +340,55 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
               TextButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  setState(() => _isScanningLocked = false);
+                  _resumeScanning();
                 },
                 child: const Text('OK', style: TextStyle(color: Color(0xFF00A36C), fontWeight: FontWeight.bold)),
               ),
             ],
           ),
         ).then((_) {
-          if (mounted) setState(() => _isScanningLocked = false);
+          _resumeScanning();
         });
         return;
       }
 
-      // Patient is eligible for pairing: show confirmation dialog
+      // Patient is eligible for pairing: show confirmation dialog directly
       showDialog(
         context: context,
+        barrierDismissible: false,
         builder: (_) => ConfirmPairingDialog(patientData: result),
       ).then((_) {
-        if (mounted) setState(() => _isScanningLocked = false);
+        _resumeScanning();
       });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      _showValidationErrorDialog(
+        rawCode,
+        'Validation Timeout',
+        'Validation timed out after 10 seconds. Please check your internet connection and try again.',
+        isTimeout: true,
+      );
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isProcessing = false;
-          _isScanningLocked = false;
-        });
-        final errorMsg = e.toString().replaceAll('Exception: ', '');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Expanded(child: Text(errorMsg)),
-              ],
-            ),
-            backgroundColor: const Color(0xFFDC2626),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            duration: const Duration(seconds: 4),
-          ),
-        );
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      final errorMsg = e.toString().replaceAll('Exception: ', '');
+      final isNetwork = errorMsg.toLowerCase().contains('network') ||
+          errorMsg.toLowerCase().contains('connection') ||
+          errorMsg.toLowerCase().contains('socket') ||
+          errorMsg.toLowerCase().contains('offline');
+
+      _showValidationErrorDialog(
+        rawCode,
+        isNetwork ? 'Connection Error' : 'Invalid QR Code',
+        isNetwork
+            ? 'Connection error. Please check your internet connection and try again.'
+            : errorMsg,
+        isNetworkError: isNetwork,
+      );
+    } finally {
+      if (mounted && _isProcessing) {
+        setState(() => _isProcessing = false);
       }
     }
   }
@@ -432,12 +480,6 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
         ),
         actions: [
-          // Select Image From Gallery Action
-          IconButton(
-            icon: const Icon(Icons.photo_library_outlined, color: Colors.white),
-            onPressed: _isProcessing ? null : _pickImageFromGallery,
-            tooltip: 'Select QR Image from Gallery',
-          ),
           // Torch Flashlight Toggle
           if (_hasCameraPermission)
             IconButton(
@@ -462,14 +504,27 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
                     // Mobile Scanner Camera Viewfinder
                     MobileScanner(
                       controller: _scannerController,
-                      onDetect: (capture) {
+                      onDetect: (capture) async {
                         if (_isProcessing || _isScanningLocked) return;
-                        final List<Barcode> barcodes = capture.barcodes;
-                        for (final barcode in barcodes) {
-                          if (barcode.rawValue != null && barcode.rawValue!.trim().isNotEmpty) {
-                            _handleScannedCode(barcode.rawValue!.trim());
-                            break;
+                        for (final barcode in capture.barcodes) {
+                          final raw = barcode.rawValue?.trim();
+                          if (raw == null || raw.isEmpty) continue;
+
+                          final now = DateTime.now();
+                          if (_lastScannedValue == raw &&
+                              _lastScannedTime != null &&
+                              now.difference(_lastScannedTime!).inSeconds < 4) {
+                            return;
                           }
+
+                          _lastScannedValue = raw;
+                          _lastScannedTime = now;
+                          _isScanningLocked = true;
+                          try {
+                            await _scannerController.pause();
+                          } catch (_) {}
+                          _handleScannedCode(raw);
+                          break;
                         }
                       },
                     ),
@@ -508,51 +563,28 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
                               border: Border.all(color: Colors.white12),
                             ),
                             child: const Text(
-                              'Position the patient\'s QR code within the frame or choose an image from gallery',
+                              'Position the patient\'s QR code within the frame to scan',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: Colors.white, fontSize: 13, height: 1.3),
                             ),
                           ),
                           const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 50,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _pickImageFromGallery,
-                                    icon: const Icon(Icons.photo_library_outlined, color: Colors.white, size: 20),
-                                    label: const Text(
-                                      'Gallery',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(color: Colors.white30, width: 1.5),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                    ),
-                                  ),
-                                ),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton.icon(
+                              onPressed: _showManualEntryDialog,
+                              icon: const Icon(Icons.keyboard_outlined, color: Colors.white, size: 20),
+                              label: const Text(
+                                'Enter Code Manually',
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 50,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _showManualEntryDialog,
-                                    icon: const Icon(Icons.keyboard_outlined, color: Colors.white, size: 20),
-                                    label: const Text(
-                                      'Enter Code',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: emerald,
-                                      elevation: 0,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                    ),
-                                  ),
-                                ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: emerald,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                               ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
@@ -560,18 +592,53 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
 
                     if (_isProcessing)
                       Container(
-                        color: Colors.black.withValues(alpha: 0.65),
-                        child: const Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SmartDoseLoading(size: 80, color: Colors.white),
-                              SizedBox(height: 18),
-                              Text(
-                                'Validating SmartDose QR code...',
-                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                              ),
-                            ],
+                        color: Colors.black.withValues(alpha: 0.70),
+                        child: Center(
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 32),
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1E1E22),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: Colors.white12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                  blurRadius: 20,
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SmartDoseLoading(size: 64, color: Colors.white),
+                                const SizedBox(height: 18),
+                                const Text(
+                                  'Validating QR code...',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Verifying patient information and token security',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                                ),
+                                const SizedBox(height: 20),
+                                SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                    onPressed: () {
+                                      _resumeScanning();
+                                    },
+                                    style: OutlinedButton.styleFrom(
+                                      side: const BorderSide(color: Colors.white30),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    ),
+                                    child: const Text('Cancel', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold)),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -747,22 +814,7 @@ class _ConnectPatientScreenState extends State<ConnectPatientScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: OutlinedButton.icon(
-                  onPressed: _pickImageFromGallery,
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text(
-                    'Choose Image from Gallery',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                ),
-              ),
+
             ],
           ),
         ),

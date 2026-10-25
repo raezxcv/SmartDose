@@ -144,7 +144,6 @@ class PairingService {
     String? detectedDeviceId;
     String? tokenId;
     String? pairingCode;
-    Map<String, dynamic>? directQrPayload;
 
     // 1. Check if JSON payload
     if ((clean.startsWith('{') && clean.endsWith('}')) ||
@@ -162,7 +161,6 @@ class PairingService {
             (app != null && (app.toLowerCase() == 'smartdose' || app.toLowerCase() == 'smartpilldispenser'))) {
           tokenId = parsed['tokenId']?.toString();
           pairingCode = parsed['code']?.toString();
-          directQrPayload = parsed;
         }
       } catch (e) {
         if (clean.contains('"app"') || clean.contains('"deviceId"') || clean.contains('"tokenId"')) {
@@ -254,18 +252,7 @@ class PairingService {
     }
 
     if (tokenDoc == null || !tokenDoc.exists) {
-      if (directQrPayload != null && directQrPayload['patientUid'] != null) {
-        return {
-          'type': 'pairing_token',
-          'tokenId': directQrPayload['tokenId'] ?? 'token',
-          'patientUid': directQrPayload['patientUid'],
-          'name': directQrPayload['patientName'] ?? 'Patient',
-          'email': '',
-          'photoUrl': null,
-          'age': null,
-        };
-      }
-      throw Exception('Pairing code or QR token not found. Please verify the code and try again.');
+      throw Exception('Pairing code or QR token not found or has expired. Please verify the code and ask the patient to generate a new QR code.');
     }
 
     final doc = tokenDoc;
@@ -350,60 +337,139 @@ class PairingService {
     };
   }
 
-  /// Link a SmartDose hardware device to a Patient Account
+  /// Link a SmartDose hardware device to a Patient Account.
+  ///
+  /// **Rules enforced here:**
+  /// 1. If the device is already claimed by a *different* patient → throws a
+  ///    clear rejection error. The current owner must unpair first.
+  /// 2. If the device is unclaimed (or re-linking the same patient) → proceeds.
+  /// 3. After linking, all 10 compartment docs are updated with this patient's
+  ///    UID so their Pill Inventory is immediately populated in the app.
   Future<Map<String, dynamic>> linkDeviceToPatient({
     required String deviceId,
     required String patientUid,
     required String patientName,
   }) async {
     final cleanId = deviceId.trim().toUpperCase();
-    if (!RegExp(r'^SD-[A-Z0-9]{3,8}$').hasMatch(cleanId)) {
-      throw Exception('Invalid SmartDose device identifier format ($cleanId). Expected format like SD-0119.');
+    if (!RegExp(r'^SD-[A-Z0-9]{3,8}$|^SMARTDOSE').hasMatch(cleanId)) {
+      throw Exception(
+        'Invalid SmartDose device ID "$cleanId". '
+        'Expected format: SD-0119 or SMARTDOSE_DEV_001.',
+      );
     }
 
     final devDocRef = _db.collection('devices').doc(cleanId);
     final devDoc = await devDocRef.get();
 
-    // Check if device is already linked to another patient
+    // ── GUARD: Reject if already claimed by a different patient ─────────────
     if (devDoc.exists && devDoc.data() != null) {
-      final existingPatientUid = devDoc.data()?['patientUid'] as String?;
-      if (existingPatientUid != null &&
-          existingPatientUid.isNotEmpty &&
-          existingPatientUid != patientUid) {
-        debugPrint('Device $cleanId transferring from $existingPatientUid to $patientUid');
+      final existingOwner = (devDoc.data()?['patientUid'] as String? ?? '').trim();
+      final existingName  = (devDoc.data()?['patientName'] as String? ?? 'another patient').trim();
+
+      if (existingOwner.isNotEmpty && existingOwner != patientUid) {
+        // Device is actively owned — reject the new connection attempt
+        throw Exception(
+          'SmartDose Dispenser $cleanId is already connected to $existingName. '
+          'The current patient must disconnect the device before a new account can be linked.',
+        );
       }
     }
 
-    // Set or merge device document in devices collection
+    // ── Write device document ────────────────────────────────────────────────
     await devDocRef.set({
-      'deviceId': cleanId,
-      'patientUid': patientUid,
-      'patientName': patientName,
-      'status': 'online',
-      'isOnline': true,
-      'model': devDoc.data()?['model'] ?? 'SmartDose Dispenser Hub',
-      'firmwareVersion': devDoc.data()?['firmwareVersion'] ?? 'v2.5.0',
-      'lastHeartbeat': FieldValue.serverTimestamp(),
-      'linkedAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
+      'deviceId':       cleanId,
+      'patientUid':     patientUid,
+      'patientName':    patientName,
+      'status':         'online',
+      'isOnline':       true,
+      'model':          devDoc.data()?['model'] ?? 'SmartDose Dispenser Hub',
+      'firmwareVersion':devDoc.data()?['firmwareVersion'] ?? 'v2.5.0',
+      'lastHeartbeat':  FieldValue.serverTimestamp(),
+      'linkedAt':       FieldValue.serverTimestamp(),
+      'updatedAt':      FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
-    // Update users and patients collections
+    // ── Update users + patients collections ──────────────────────────────────
     await _db.collection('users').doc(patientUid).set({
-      'deviceId': cleanId,
+      'deviceId':  cleanId,
       'updatedAt': DateTime.now().toIso8601String(),
     }, SetOptions(merge: true));
 
     await _db.collection('patients').doc(patientUid).set({
-      'deviceId': cleanId,
+      'deviceId':  cleanId,
       'updatedAt': DateTime.now().toIso8601String(),
     }, SetOptions(merge: true));
 
+    // ── Auto-assign ALL 10 compartments to this patient ──────────────────────
+    // Every patient who connects gets all 10 compartment docs pointed at their
+    // UID so the Pill Inventory tab is immediately populated.
+    // We read each compartment and only write if:
+    //   a) it is unowned (empty patientUid), OR
+    //   b) it already belongs to this same patient (re-link / refresh).
+    // Any slot already owned by a *different* patient is left untouched.
+    try {
+      final batch = _db.batch();
+      bool batchHasWrites = false;
+
+      for (int slot = 1; slot <= 10; slot++) {
+        final compRef = _db.collection('compartments').doc('comp_$slot');
+        final compDoc = await compRef.get();
+
+        final existingOwner = compDoc.exists
+            ? ((compDoc.data()?['patientUid'] as String?) ?? '').trim()
+            : '';
+
+        final ownedBySomeoneElse =
+            existingOwner.isNotEmpty && existingOwner != patientUid;
+
+        if (!ownedBySomeoneElse) {
+          // Slot is either unowned or already this patient's — assign / refresh
+          if (compDoc.exists) {
+            batch.update(compRef, {
+              'patientUid':  patientUid,
+              'patientName': patientName,
+              'deviceId':    cleanId,
+              'updatedAt':   FieldValue.serverTimestamp(),
+            });
+          } else {
+            // Compartment doc missing — create a skeleton
+            batch.set(compRef, {
+              'compartmentNumber': slot,
+              'comp':              'C$slot',
+              'medicationName':    '',
+              'dosage':            '1 tablet',
+              'stockCount':        0,
+              'maxCapacity':       30,
+              'patientUid':        patientUid,
+              'patientName':       patientName,
+              'deviceId':          cleanId,
+              'scheduleTime':      '--:--',
+              'frequency':         'Daily',
+              'isActive':          true,
+              'updatedAt':         FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          }
+          batchHasWrites = true;
+          debugPrint('[Pairing] comp_$slot assigned to $patientUid');
+        } else {
+          debugPrint('[Pairing] comp_$slot skipped — owned by $existingOwner');
+        }
+      }
+
+      if (batchHasWrites) {
+        await batch.commit();
+        debugPrint('[Pairing] ✅ Inventory assigned to $patientName ($patientUid)');
+      }
+    } catch (e) {
+      // Non-fatal — inventory can be manually configured in the app
+      debugPrint('[Pairing] Compartment auto-assign warning: $e');
+    }
+
     return {
-      'deviceId': cleanId,
-      'status': 'online',
-      'isOnline': true,
-      'patientUid': patientUid,
+      'deviceId':    cleanId,
+      'status':      'online',
+      'isOnline':    true,
+      'patientUid':  patientUid,
       'patientName': patientName,
     };
   }
@@ -472,12 +538,22 @@ class PairingService {
       throw Exception('A connection request is already pending approval by the patient.');
     }
 
-    await _db.collection('pairing_requests').add({
+    // Lookup caregiver's phone number from user document if available
+    String caregiverPhone = '';
+    try {
+      final cgDoc = await _db.collection('users').doc(caregiverUid).get();
+      final cgData = cgDoc.data();
+      caregiverPhone = (cgData?['phone'] ?? cgData?['phoneNumber'] ?? '').toString().trim();
+      if (caregiverPhone.contains('@')) caregiverPhone = '';
+    } catch (_) {}
+
+    final reqRef = await _db.collection('pairing_requests').add({
       'patientUid': patientUid,
       'patientName': patientName,
       'caregiverUid': caregiverUid,
       'caregiverName': caregiverName,
       'caregiverEmail': caregiverEmail,
+      'caregiverPhone': caregiverPhone,
       'caregiverPhoto': caregiverPhoto,
       'relationship': relationship,
       'tokenId': tokenId,
@@ -485,7 +561,7 @@ class PairingService {
       'requestedAt': FieldValue.serverTimestamp(),
     });
 
-    // Add pairing request to the patient's main notification system
+    // Add pairing request to both patient and caregiver notifications systems
     try {
       await _db
           .collection('notifications')
@@ -495,6 +571,36 @@ class PairingService {
         'title': 'New Pairing Request',
         'body': '$caregiverName sent you a pairing request ($relationship).',
         'type': 'pairing_request',
+        'requestId': reqRef.id,
+        'patientUid': patientUid,
+        'patientName': patientName,
+        'caregiverUid': caregiverUid,
+        'caregiverName': caregiverName,
+        'caregiverEmail': caregiverEmail,
+        'caregiverPhoto': caregiverPhoto,
+        'relationship': relationship,
+        'status': 'pending',
+        'isRead': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      await _db
+          .collection('notifications')
+          .doc(caregiverUid)
+          .collection('items')
+          .add({
+        'title': 'Pairing Request Sent',
+        'body': 'Connection request sent to $patientName ($relationship). Awaiting patient approval.',
+        'type': 'pairing_request',
+        'requestId': reqRef.id,
+        'patientUid': patientUid,
+        'patientName': patientName,
+        'caregiverUid': caregiverUid,
+        'caregiverName': caregiverName,
+        'caregiverEmail': caregiverEmail,
+        'caregiverPhoto': caregiverPhoto,
+        'relationship': relationship,
+        'status': 'pending',
         'isRead': false,
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -554,6 +660,18 @@ class PairingService {
       }
     }
 
+    // Resolve caregiver's real phone number
+    String caregiverPhone = (requestData['caregiverPhone'] ?? '').toString().trim();
+    if (caregiverPhone.contains('@')) caregiverPhone = '';
+    if (caregiverPhone.isEmpty && caregiverUid.isNotEmpty) {
+      try {
+        final cgDoc = await _db.collection('users').doc(caregiverUid).get();
+        final cgData = cgDoc.data();
+        caregiverPhone = (cgData?['phone'] ?? cgData?['phoneNumber'] ?? '').toString().trim();
+        if (caregiverPhone.contains('@')) caregiverPhone = '';
+      } catch (_) {}
+    }
+
     await _db.collection('pairing_requests').doc(requestId).update({
       'status': 'approved',
       'approvedAt': FieldValue.serverTimestamp(),
@@ -566,6 +684,7 @@ class PairingService {
       'caregiverUid': caregiverUid,
       'caregiverName': caregiverName,
       'caregiverEmail': caregiverEmail,
+      'caregiverPhone': caregiverPhone,
       'caregiverPhoto': requestData['caregiverPhoto'],
       'relationship': relationship,
       'role': 'Primary Caregiver',
@@ -615,7 +734,7 @@ class PairingService {
           'patientUid': patientUid,
           'patientName': patientName,
           'name': caregiverName,
-          'phone': caregiverEmail,
+          'phone': caregiverPhone,
           'email': caregiverEmail,
           'relationship': relationship,
           'caregiverUid': caregiverUid,
@@ -624,7 +743,7 @@ class PairingService {
         });
       } catch (_) {}
 
-      // 5. Notify caregiver in their notifications system
+      // 5. Notify caregiver in their notifications system and update notification items
       try {
         await _db
             .collection('notifications')
@@ -637,12 +756,25 @@ class PairingService {
           'isRead': false,
           'createdAt': FieldValue.serverTimestamp(),
         });
+
+        // Sync status on any existing pairing_request notification items
+        for (final uid in [patientUid, caregiverUid]) {
+          final notifs = await _db
+              .collection('notifications')
+              .doc(uid)
+              .collection('items')
+              .where('requestId', isEqualTo: requestId)
+              .get();
+          for (final doc in notifs.docs) {
+            await doc.reference.update({'status': 'approved', 'isRead': true});
+          }
+        }
       } catch (_) {}
     }
   }
 
   /// Patient rejects a caregiver request
-  Future<void> rejectPairingRequest(String requestId, {String? caregiverUid, String? patientName}) async {
+  Future<void> rejectPairingRequest(String requestId, {String? caregiverUid, String? patientName, String? patientUid}) async {
     await _db.collection('pairing_requests').doc(requestId).update({
       'status': 'rejected',
       'rejectedAt': FieldValue.serverTimestamp(),
@@ -663,6 +795,22 @@ class PairingService {
         });
       } catch (_) {}
     }
+
+    // Sync status on any existing pairing_request notification items
+    final targetUids = <String>[if (patientUid != null && patientUid.isNotEmpty) patientUid, if (caregiverUid != null && caregiverUid.isNotEmpty) caregiverUid];
+    for (final uid in targetUids) {
+      try {
+        final notifs = await _db
+            .collection('notifications')
+            .doc(uid)
+            .collection('items')
+            .where('requestId', isEqualTo: requestId)
+            .get();
+        for (final doc in notifs.docs) {
+          await doc.reference.update({'status': 'rejected', 'isRead': true});
+        }
+      } catch (_) {}
+    }
   }
 
   /// Stream of active connected caregivers for a patient (strictly scoped by patientUid)
@@ -672,10 +820,22 @@ class PairingService {
         .collection('pairings')
         .where('patientUid', isEqualTo: patientUid)
         .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
+        .asyncMap((snapshot) async {
+      final list = <Map<String, dynamic>>[];
+      for (final doc in snapshot.docs) {
         final data = doc.data();
-        return {
+        String phone = (data['caregiverPhone'] ?? data['phone'] ?? '').toString().trim();
+        if (phone.contains('@')) phone = '';
+        final cgUid = (data['caregiverUid'] ?? '').toString();
+        if (phone.isEmpty && cgUid.isNotEmpty) {
+          try {
+            final cgDoc = await _db.collection('users').doc(cgUid).get();
+            final cgData = cgDoc.data();
+            phone = (cgData?['phone'] ?? cgData?['phoneNumber'] ?? '').toString().trim();
+            if (phone.contains('@')) phone = '';
+          } catch (_) {}
+        }
+        list.add({
           'pairingId': doc.id,
           'caregiverName': data['caregiverName'] ?? 'Caregiver',
           'caregiverEmail': data['caregiverEmail'] ?? '',
@@ -683,8 +843,10 @@ class PairingService {
           'role': data['role'] ?? 'Primary Caregiver',
           'lastActive': data['lastActive'] ?? data['createdAt'],
           ...data,
-        };
-      }).toList();
+          'caregiverPhone': phone,
+        });
+      }
+      return list;
     });
   }
 

@@ -3,74 +3,103 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
-    function isAuthenticated() {
-      return request.auth != null;
-    }
 
-    // ── Global collections accessed by Admin Console & Flutter App ──
+    // =========================================================================
+    // USER MANAGEMENT & PROFILES
+    // =========================================================================
 
-    // Users Collection
+    // Users Collection (Patient & Caregiver profiles)
     match /users/{uid} {
       allow read, write: if true;
     }
 
-    // Devices & Hardware Fleet
+    // Patients Collection (Detailed medical & device link records)
+    match /patients/{patientId} {
+      allow read, write: if true;
+    }
+
+    // Contacts Collection (Caregiver & emergency phone numbers)
+    match /contacts/{contactId} {
+      allow read, write: if true;
+    }
+
+    // =========================================================================
+    // HARDWARE FLEET & TELEMETRY (ESP32 REST + Flutter App)
+    // =========================================================================
+
+    // Devices: ESP32 auto-registration, heartbeat, IP, RSSI, status, stock
     match /devices/{deviceId} {
       allow read, write: if true;
     }
 
-    // Alerts & Notifications
-    match /alerts/{alertId} {
-      allow read, write: if true;
-    }
-
-    // Medication Schedules
-    match /schedules/{scheduleId} {
-      allow read, write: if true;
-    }
-
-    // Dispenser Compartments & Pill Inventory
+    // Dispenser Compartments & Realtime Pill Inventory (comp_1 .. comp_10)
     match /compartments/{compartmentId} {
       allow read, write: if true;
     }
 
-    // Dispensing Activity Logs
+    // Medication Schedules (queried by ESP32 via runQuery and managed in app)
+    match /schedules/{scheduleId} {
+      allow read, write: if true;
+    }
+
+    // Dispensing Activity Logs (ESP32 writes after dispense; App reads history)
     match /dispensingLogs/{logId} {
       allow read, write: if true;
     }
 
-    // Emergency Distress SOS Requests
+    // Emergency Distress SOS Requests (Physical SOS button & App triggers)
     match /emergencyRequests/{requestId} {
       allow read, write: if true;
     }
 
-    // Audit & System Logs
-    match /audit_logs/{logId} {
+    // SIM800L Outgoing SMS Queue (ESP32 polls pending SMS, updates to sent)
+    match /sms_queue/{id} {
       allow read, write: if true;
     }
 
-    // Pairing Tokens & Contacts
+    // =========================================================================
+    // PAIRING & NOTIFICATIONS
+    // =========================================================================
+
+    // Dynamic 6-digit & QR Pairing Tokens
     match /pairing_tokens/{tokenId} {
       allow read, write: if true;
     }
+
+    // Pairing Requests between Caregivers & Patients
     match /pairing_requests/{requestId} {
       allow read, write: if true;
     }
+
+    // Active Caregiver <-> Patient Links
     match /pairings/{pairingId} {
       allow read, write: if true;
     }
+
+    // In-App User Notifications & Subcollections
     match /notifications/{uid} {
       allow read, write: if true;
       match /items/{itemId} {
         allow read, write: if true;
       }
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
-    match /sms_queue/{id} {
+
+    // System Alerts & Monitoring
+    match /alerts/{alertId} {
       allow read, write: if true;
     }
 
-    // Catch-all for development & testing
+    // Audit & System Telemetry Logs
+    match /audit_logs/{logId} {
+      allow read, write: if true;
+    }
+
+    // =========================================================================
+    // CATCH-ALL (Safe fallback for development and testing)
+    // =========================================================================
     match /{document=**} {
       allow read, write: if true;
     }

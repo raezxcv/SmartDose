@@ -259,6 +259,11 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
         // ── Main content area ──────────────────────────────────────────────
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 350),
+          layoutBuilder: (child, previous) => Stack(
+            fit: StackFit.expand,
+            alignment: Alignment.center,
+            children: [...previous, if (child != null) child],
+          ),
           child: _buildContent(isDark, isOffline, isStreaming),
         ),
 
@@ -287,11 +292,19 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
     }
 
     return switch (_state) {
-      _StreamState.streaming when _frame != null => Image.memory(
-        _frame!,
-        key: const ValueKey('frame'),
-        fit: widget.fit,
-        gaplessPlayback: true,
+      _StreamState.streaming when _frame != null => Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        width: double.infinity,
+        height: double.infinity,
+        child: FittedBox(
+          fit: widget.fit,
+          child: Image.memory(
+            _frame!,
+            key: const ValueKey('frame'),
+            gaplessPlayback: true,
+          ),
+        ),
       ),
       _StreamState.connecting => _ConnectingView(
         key: const ValueKey('connecting'),
@@ -372,6 +385,9 @@ class _ConnectingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
+      height: double.infinity,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -422,6 +438,9 @@ class _ErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
+      height: double.infinity,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -512,6 +531,9 @@ class _Placeholder extends StatelessWidget {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
+      width: double.infinity,
+      height: double.infinity,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,

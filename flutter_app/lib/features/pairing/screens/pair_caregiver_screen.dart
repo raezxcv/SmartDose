@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:gal/gal.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../services/pairing_service.dart';
-import 'connection_requests_screen.dart';
 import 'linked_account_screen.dart';
+import 'connection_requests_screen.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 import 'package:smartdose/shared/widgets/app_avatar.dart';
 
@@ -29,7 +31,6 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
   final ValueNotifier<int> _secondsRemaining = ValueNotifier<int>(600);
 
   Stream<List<Map<String, dynamic>>>? _caregiversStream;
-  Stream<List<Map<String, dynamic>>>? _pendingRequestsStream;
 
   @override
   void initState() {
@@ -37,7 +38,6 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
     final uid = _uid;
     if (uid != null && uid.isNotEmpty) {
       _caregiversStream = _pairingService.getConnectedCaregiversStream(uid);
-      _pendingRequestsStream = _pairingService.getPendingRequestsStream(uid);
     }
     _generateNewToken();
   }
@@ -94,69 +94,151 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
     }
   }
 
-  void _saveQrCode() {
-    if (_currentToken == null) return;
-    Clipboard.setData(ClipboardData(text: _currentToken!.pairingCode));
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Row(
-          children: [
-            Icon(LucideIcons.checkCircle2, color: Color(0xFF00A36C)),
-            SizedBox(width: 10),
-            Text('QR Code Ready'),
-          ],
+  Future<void> _saveQrCode() async {
+    final token = _currentToken;
+    if (token == null) return;
+
+    try {
+      final qrPainter = QrPainter(
+        data: token.qrPayload,
+        version: QrVersions.auto,
+        gapless: true,
+        eyeStyle: const QrEyeStyle(
+          eyeShape: QrEyeShape.square,
+          color: Color(0xFF0F172A),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Your pairing QR code and code text have been prepared and copied to your clipboard.',
-              style: TextStyle(fontSize: 14, height: 1.4),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F8F0),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    _currentToken!.pairingCode,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.5,
-                      color: Color(0xFF00A36C),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'You can share this code with your caregiver or display it anytime from this screen.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
+        dataModuleStyle: const QrDataModuleStyle(
+          dataModuleShape: QrDataModuleShape.square,
+          color: Color(0xFF0F172A),
         ),
-        actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00A36C),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      );
+
+      // Render onto an explicit opaque white canvas with quiet-zone margins.
+      // Barcode scanners (Google ML Kit) decode transparent PNGs as black-on-black,
+      // which prevents QR detection unless a solid white background is drawn.
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, 1024, 1024));
+
+      final bgPaint = Paint()..color = const Color(0xFFFFFFFF);
+      canvas.drawRect(const Rect.fromLTWH(0, 0, 1024, 1024), bgPaint);
+
+      canvas.save();
+      canvas.translate(80, 80);
+      qrPainter.paint(canvas, const Size(864, 864));
+      canvas.restore();
+
+      final picture = recorder.endRecording();
+      final img = await picture.toImage(1024, 1024);
+      final picData = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (picData == null) {
+        throw Exception('Failed to generate QR image bytes');
+      }
+
+      final bytes = picData.buffer.asUint8List();
+      final fileName = 'SmartDose_Pairing_${token.pairingCode}_${DateTime.now().millisecondsSinceEpoch}.png';
+
+      // Ensure native gallery permission
+      final hasAccess = await Gal.hasAccess();
+      if (!hasAccess) {
+        final granted = await Gal.requestAccess();
+        if (!granted) {
+          throw Exception('Storage/Photos permission is required to save QR code to gallery.');
+        }
+      }
+
+      await Gal.putImageBytes(bytes, name: fileName);
+
+      if (!mounted) return;
+
+      Clipboard.setData(ClipboardData(text: token.pairingCode));
+
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: const Row(
+            children: [
+              Icon(LucideIcons.checkCircle2, color: Color(0xFF00A36C)),
+              SizedBox(width: 10),
+              Text('QR Code Saved to Gallery', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ],
           ),
-        ],
-      ),
-    );
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'High-resolution QR code image has been saved directly to your device Photos / Gallery album. The code text has also been copied to your clipboard.',
+                style: TextStyle(fontSize: 14, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F8F0),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      token.pairingCode,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 2,
+                        color: Color(0xFF00A36C),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      fileName,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF065F46),
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Full 1024x1024 resolution with quiet zones preserved for crystal-clear scanning.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00A36C),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+    } on GalException catch (ge) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gallery save failed: ${ge.type.message}'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save QR code image: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 
   @override
@@ -188,18 +270,22 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
         ),
         actions: [
           StreamBuilder<List<Map<String, dynamic>>>(
-            stream: _pendingRequestsStream ?? const Stream.empty(),
-            builder: (context, snapshot) {
-              final pendingCount = snapshot.data?.length ?? 0;
+            stream: _pairingService.getPendingRequestsStream(currentUid ?? ''),
+            builder: (context, reqSnap) {
+              final pendingCount = reqSnap.data?.length ?? 0;
               return GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ConnectionRequestsScreen()),
-                ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ConnectionRequestsScreen(),
+                    ),
+                  );
+                },
                 child: Container(
                   width: 44,
                   height: 44,
-                  margin: const EdgeInsets.only(right: 12),
+                  margin: const EdgeInsets.only(right: 16),
                   decoration: BoxDecoration(
                     color: cardBgColor,
                     shape: BoxShape.circle,
@@ -391,6 +477,7 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             width: double.infinity,
@@ -400,22 +487,28 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
               borderRadius: BorderRadius.circular(28),
             ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: emerald.withValues(alpha: 0.15),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                // Top QR icon — centered via Align
+                Align(
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: emerald.withValues(alpha: 0.15),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Icon(LucideIcons.qrCode, color: emerald, size: 34),
                   ),
-                  child: Icon(LucideIcons.qrCode, color: emerald, size: 34),
                 ),
                 const SizedBox(height: 18),
                 Text(
@@ -425,6 +518,7 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
                     fontWeight: FontWeight.w800,
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                   ),
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -439,73 +533,80 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
 
                 if (_isLoading)
                   const Padding(
-                    padding: EdgeInsets.only(top: 24),
+                    padding: EdgeInsets.symmetric(vertical: 36),
                     child: SmartDoseLoading(size: 44),
                   )
                 else if (_currentToken != null) ...[
                   const SizedBox(height: 20),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.06),
-                          blurRadius: 12,
-                        ),
-                      ],
-                    ),
-                    child: QrImageView(
-                      data: _currentToken!.qrPayload,
-                      version: QrVersions.auto,
-                      size: 180.0,
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: Color(0xFF0F172A),
+
+                  // QR Code — centered via Align, intrinsic size
+                  Align(
+                    alignment: Alignment.center,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 12,
+                          ),
+                        ],
                       ),
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: Color(0xFF0F172A),
+                      child: QrImageView(
+                        data: _currentToken!.qrPayload,
+                        version: QrVersions.auto,
+                        size: 180.0,
+                        eyeStyle: const QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: Color(0xFF0F172A),
+                        ),
+                        dataModuleStyle: const QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
 
-                  // Timer Badge (uses ValueListenableBuilder to avoid rebuilding whole widget)
-                  ValueListenableBuilder<int>(
-                    valueListenable: _secondsRemaining,
-                    builder: (context, seconds, _) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E2D25) : Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(LucideIcons.timer, size: 14, color: emerald),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Expires in ${_formatTimer(seconds)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: emerald,
+                  // Timer Badge — centered via Align + Row with MainAxisSize.min
+                  Align(
+                    alignment: Alignment.center,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _secondsRemaining,
+                      builder: (context, seconds, _) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF1E2D25) : Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(LucideIcons.timer, size: 14, color: emerald),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Expires in ${_formatTimer(seconds)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: emerald,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
 
                   const SizedBox(height: 20),
 
-                  // Human-readable code box
+                  // Human-readable code box — stretches full width
                   Container(
-                    width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1E2D25) : Colors.white,
@@ -543,42 +644,45 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
 
-                  // Action buttons: Save QR and Regenerate QR Code
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: _saveQrCode,
-                        icon: const Icon(LucideIcons.download, size: 16, color: Colors.white),
-                        label: const Text(
-                          'Save QR',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                  // Action buttons: Save QR and Regenerate
+                  Align(
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ElevatedButton.icon(
+                          onPressed: _saveQrCode,
+                          icon: const Icon(LucideIcons.download, size: 16, color: Colors.white),
+                          label: const Text(
+                            'Save QR',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: emerald,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
                         ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: emerald,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        const SizedBox(width: 12),
+                        OutlinedButton.icon(
+                          onPressed: _generateNewToken,
+                          icon: Icon(LucideIcons.refreshCw, size: 16, color: emerald),
+                          label: Text(
+                            'Regenerate',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: emerald),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: emerald,
+                            side: BorderSide(color: emerald.withValues(alpha: 0.4)),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      OutlinedButton.icon(
-                        onPressed: _generateNewToken,
-                        icon: Icon(LucideIcons.refreshCw, size: 16, color: emerald),
-                        label: Text(
-                          'Regenerate',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: emerald),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: emerald,
-                          side: BorderSide(color: emerald.withValues(alpha: 0.4)),
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -586,7 +690,7 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
           ),
           const SizedBox(height: 20),
 
-          // Pairing Explanation Banner
+          // 1-to-1 Pairing Reminder
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -602,7 +706,7 @@ class _PairCaregiverScreenState extends State<PairCaregiverScreen> {
                 const SizedBox(width: 12),
                 const Expanded(
                   child: Text(
-                    'Pairing connects a patient and caregiver so they can access the appropriate medication information and features based on their roles.',
+                    'SmartDose links one patient with one caregiver. Connecting automatically grants your caregiver access to your adherence logs and alerts.',
                     style: TextStyle(fontSize: 12, height: 1.35),
                   ),
                 ),

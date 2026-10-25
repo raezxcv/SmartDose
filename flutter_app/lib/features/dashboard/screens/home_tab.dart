@@ -5,9 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
-import 'compartment_inventory_screen.dart';
 import 'camera_feed_screen.dart';
-import 'device_connected_screen.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 import 'package:smartdose/shared/widgets/app_avatar.dart';
@@ -21,6 +19,7 @@ class PatientHomeTab extends StatefulWidget {
   final VoidCallback onGoToHistory;
   final VoidCallback onGoToAlerts;
   final VoidCallback onGoToProfile;
+  final VoidCallback? onGoToInventory;
   final int unreadCount;
   final bool isCaregiver;
   final String? patientUid;
@@ -33,6 +32,7 @@ class PatientHomeTab extends StatefulWidget {
     required this.onGoToHistory,
     required this.onGoToAlerts,
     required this.onGoToProfile,
+    this.onGoToInventory,
     required this.unreadCount,
     this.isCaregiver = false,
     this.patientUid,
@@ -46,7 +46,6 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
   Timer? _countdownTimer;
   Map<String, dynamic>? _nextMed;
   bool _dispatchingEmergency = false;
-  bool _isDispensing = false;
   StreamSubscription? _deviceSub;
   String? _deviceId;
 
@@ -241,13 +240,21 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
         }
       }
 
-      // Direct Realtime Database Hardware Trigger to ESP32 for emergency slot (slot 1 or designated)
+      // Realtime Database trigger — signals ESP32 to execute emergency dispense
       try {
         final url = Uri.parse(
             'https://smart-pill-dispenser-baa02-default-rtdb.firebaseio.com/hardware/emergency_trigger.json');
-        await http.put(url, body: jsonEncode(true));
+        final resp = await http.put(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: 'true',  // raw JSON boolean — ESP32 reads doc.as<bool>()
+        ).timeout(const Duration(seconds: 8));
+        debugPrint('[Emergency] RTDB PUT status: ${resp.statusCode}');
+        if (resp.statusCode < 200 || resp.statusCode >= 300) {
+          debugPrint('[Emergency] RTDB PUT body: ${resp.body}');
+        }
       } catch (e) {
-        debugPrint('RTDB emergency trigger warning: $e');
+        debugPrint('[Emergency] RTDB trigger warning: $e');
       }
 
       // Queue SMS alerts to all contacts for SIM800L module
@@ -370,285 +377,6 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
       }
     } catch (e) {
       debugPrint('SMS queue dispatch warning: $e');
-    }
-  }
-
-  Future<void> _onDispenseNow(Map<String, dynamic> med) async {
-    final uid = _uid;
-    if (uid == null) return;
-    if (_isDispensing) return;
-    setState(() => _isDispensing = true);
-
-    try {
-      final compStr = (med['compartment'] ?? 'C1').toString();
-      final slotMatch = RegExp(r'\d+').firstMatch(compStr);
-      final slotNum = slotMatch != null ? int.tryParse(slotMatch.group(0)!) ?? 1 : 1;
-      final medName = (med['medicationName'] ?? 'Medication').toString();
-
-      // 1. Verify Compartment & Medication Matching
-      final compQuery = await FirebaseFirestore.instance
-          .collection('compartments')
-          .where('patientUid', isEqualTo: uid)
-          .where('compartmentNumber', isEqualTo: slotNum)
-          .limit(1)
-          .get();
-
-      DocumentSnapshot<Map<String, dynamic>>? compDoc;
-      if (compQuery.docs.isNotEmpty) {
-        compDoc = compQuery.docs.first;
-      } else {
-        final directDoc = await FirebaseFirestore.instance
-            .collection('compartments')
-            .doc('comp_$slotNum')
-            .get();
-        if (directDoc.exists) compDoc = directDoc;
-      }
-
-      if (compDoc != null && compDoc.exists) {
-        final compData = compDoc.data() ?? {};
-        final compMedName = (compData['medicationName'] ?? '').toString().trim();
-        final stockCount = (compData['stockCount'] as num?)?.toInt() ?? 0;
-
-        // Verify compartment matches intended medication if configured
-        if (compMedName.isNotEmpty &&
-            !compMedName.toLowerCase().contains(medName.toLowerCase()) &&
-            !medName.toLowerCase().contains(compMedName.toLowerCase())) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                    'Compartment mismatch: Slot C$slotNum contains $compMedName, not $medName.'),
-                backgroundColor: const Color(0xFFEF4444),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-            );
-          }
-          await FirebaseFirestore.instance.collection('dispensingLogs').add({
-            'patientUid': uid,
-            'deviceId': _deviceId ?? '',
-            'compartment': 'C$slotNum',
-            'medicationName': medName,
-            'type': 'dispense_blocked',
-            'status': 'compartment_mismatch',
-            'reason': 'Slot C$slotNum contains $compMedName instead of $medName',
-            'timestamp': FieldValue.serverTimestamp(),
-          });
-          return;
-        }
-
-        // Check stock availability
-        if (stockCount <= 0) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Compartment C$slotNum ($medName) is out of stock!'),
-                backgroundColor: const Color(0xFFEF4444),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-            );
-          }
-          await FirebaseFirestore.instance.collection('dispensingLogs').add({
-            'patientUid': uid,
-            'deviceId': _deviceId ?? '',
-            'compartment': 'C$slotNum',
-            'medicationName': medName,
-            'type': 'dispense_blocked',
-            'status': 'out_of_stock',
-            'reason': 'Compartment has 0 stock remaining',
-            'timestamp': FieldValue.serverTimestamp(),
-          });
-          return;
-        }
-
-        // Check Expiry Date
-        dynamic rawExpiry = compData['expiryDate'] ??
-            compData['expirationDate'] ??
-            med['expiryDate'] ??
-            med['expirationDate'];
-        DateTime? expiryDate;
-        if (rawExpiry is Timestamp) {
-          expiryDate = rawExpiry.toDate();
-        } else if (rawExpiry is String && rawExpiry.isNotEmpty) {
-          expiryDate = DateTime.tryParse(rawExpiry);
-        }
-        if (expiryDate != null && expiryDate.isBefore(DateTime.now())) {
-          // EXPIRED MEDICATION: Block dispensing, alert caregiver/contacts, log event
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'SAFETY BLOCKED: $medName in Slot C$slotNum has expired! Dispensing halted.',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                backgroundColor: const Color(0xFFDC2626),
-                behavior: SnackBarBehavior.floating,
-                duration: const Duration(seconds: 4),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
-            );
-          }
-
-          // In-app alert
-          await FirebaseFirestore.instance
-              .collection('notifications')
-              .doc(uid)
-              .collection('items')
-              .add({
-            'title': 'Expired Medication Alert: $medName',
-            'body':
-                'Dispensing blocked for slot C$slotNum because medication expired on ${DateFormat('MMM d, yyyy').format(expiryDate)}.',
-            'type': 'expired_alert',
-            'isRead': false,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-
-          // SMS alert to contacts
-          await _dispatchSmsAlertsToContacts(
-            message:
-                'SAFETY ALERT: Dispensing for $medName (Slot C$slotNum) was BLOCKED because the medication has expired. Please replace stock immediately.',
-            triggeredBy: 'expired_medication',
-          );
-
-          // Record in dispensingLogs
-          await FirebaseFirestore.instance.collection('dispensingLogs').add({
-            'patientUid': uid,
-            'deviceId': _deviceId ?? '',
-            'compartment': 'C$slotNum',
-            'medicationName': medName,
-            'type': 'dispense_blocked',
-            'status': 'expired',
-            'reason': 'Expired on ${expiryDate.toIso8601String()}',
-            'timestamp': FieldValue.serverTimestamp(),
-          });
-          return;
-        }
-      }
-
-      // 2. Hardware / Device Safety & State Verification
-      if (_deviceId != null) {
-        try {
-          final devDoc = await FirebaseFirestore.instance
-              .collection('devices')
-              .doc(_deviceId)
-              .get();
-          final devData = devDoc.data();
-          final devStatus =
-              (devData?['status'] as String? ?? 'ready').toLowerCase();
-          if (devStatus == 'error') {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text(
-                      'Device is currently reporting a hardware error. Dispensing aborted.'),
-                  backgroundColor: const Color(0xFFEF4444),
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
-              );
-            }
-            return;
-          }
-
-          await FirebaseFirestore.instance
-              .collection('devices')
-              .doc(_deviceId)
-              .update({
-            'status': 'dispensing',
-            'dispenseTriggerSlot': slotNum,
-            'pendingDispense': {
-              'compartment': 'C$slotNum',
-              'medicationName': medName,
-              'requestedAt': FieldValue.serverTimestamp(),
-              'requestedBy': uid,
-            },
-          });
-        } catch (e) {
-          debugPrint('Device status update warning: $e');
-        }
-      }
-
-      // 3. Direct Realtime Database Hardware Trigger to ESP32
-      try {
-        final url = Uri.parse(
-            'https://smart-pill-dispenser-baa02-default-rtdb.firebaseio.com/hardware/dispense_trigger.json');
-        await http.put(url, body: jsonEncode(slotNum));
-      } catch (e) {
-        debugPrint('RTDB hardware trigger warning: $e');
-      }
-
-      // 4. Decrement Stock Count if Compartment exists
-      if (compDoc != null && compDoc.exists) {
-        final curStock = (compDoc.data()?['stockCount'] as num?)?.toInt() ?? 0;
-        if (curStock > 0) {
-          await compDoc.reference.update({
-            'stockCount': curStock - 1,
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-        }
-      }
-
-      // 5. Record Successful Scheduled Dispense in dispensingLogs
-      await FirebaseFirestore.instance.collection('dispensingLogs').add({
-        'patientUid': uid,
-        'patientId': uid,
-        'deviceId': _deviceId ?? '',
-        'medicationName': medName,
-        'compartment': 'C$slotNum',
-        'dosage': med['dosage'] ?? '',
-        'type': 'dispense_success',
-        'status': 'taken',
-        'timestamp': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      // 6. Reset device state to ready
-      if (_deviceId != null) {
-        try {
-          await FirebaseFirestore.instance
-              .collection('devices')
-              .doc(_deviceId)
-              .update({
-            'status': 'ready',
-            'dispenseTriggerSlot': 0,
-          });
-        } catch (_) {}
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                'Hardware dispense signal sent for Slot C$slotNum ($medName)!'),
-            backgroundColor: const Color(0xFF00A36C),
-            behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint('Dispense trigger error: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error during dispensing: $e'),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isDispensing = false);
     }
   }
 
@@ -775,8 +503,6 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                           taken, missed, total, progress, lowStockCount),
                       const SizedBox(height: 24),
                       _buildRecentActivitySection(logs, schedDocs),
-                      const SizedBox(height: 20),
-                      _buildEmergencyButton(),
                       const SizedBox(height: 16),
                     ],
                   ),
@@ -1085,128 +811,65 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
               ),
             ],
           ),
-          if (isUpcoming) ...[
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF00A36C),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26)),
+          // Hero CTA
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF00A36C),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
                 ),
-                onPressed: () => _onDispenseNow(med),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Dispense now',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
-                    SizedBox(width: 6),
-                    Icon(Icons.arrow_forward_rounded, size: 20),
-                  ],
+              ),
+              onPressed: widget.onGoToMeds,
+              icon: Icon(
+                widget.isCaregiver
+                    ? Icons.add_circle_rounded
+                    : Icons.calendar_month_rounded,
+                size: 18,
+              ),
+              label: Text(
+                widget.isCaregiver ? 'Add Medication' : 'View Schedule',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
-            // Empty state CTA
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                if (!widget.isCaregiver) ...[
-                  Expanded(
-                    child: SizedBox(
-                      height: 50,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF00A36C),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(25),
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const PairCaregiverScreen(),
-                            ),
-                          );
-                        },
-                        icon: const Icon(LucideIcons.qrCode, size: 18),
-                        label: const Text(
-                          'Pair Caregiver',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: SizedBox(
-                    height: 50,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: widget.isCaregiver ? Colors.white : Colors.white.withValues(alpha: 0.25),
-                        foregroundColor: widget.isCaregiver ? const Color(0xFF00A36C) : Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                      ),
-                      onPressed: widget.onGoToMeds,
-                      icon: Icon(
-                        widget.isCaregiver
-                            ? Icons.add_circle_rounded
-                            : Icons.calendar_month_rounded,
-                        size: 18,
-                      ),
-                      label: Text(
-                        widget.isCaregiver ? 'Add Medication' : 'View Schedule',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
                 ),
-              ],
+              ),
+              onPressed: _dispatchingEmergency ? null : _onEmergencyDispense,
+              icon: _dispatchingEmergency
+                  ? const SmartDoseLoading(size: 20, color: Colors.white)
+                  : const Icon(Icons.emergency_rounded, size: 18, color: Colors.white),
+              label: Text(
+                _dispatchingEmergency
+                    ? 'Sending Emergency Request…'
+                    : 'Emergency Dispense',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
             ),
-          ],
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildEmergencyButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFEF4444),
-          side: const BorderSide(color: Color(0xFFFCA5A5), width: 1.5),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-        ),
-        onPressed: _dispatchingEmergency ? null : _onEmergencyDispense,
-        icon: _dispatchingEmergency
-            ? const SmartDoseLoading(size: 36)
-            : const Icon(Icons.notifications_active_outlined, size: 20),
-        label: Text(
-          _dispatchingEmergency
-              ? 'Sending Emergency Request…'
-              : 'Emergency Dispense',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
       ),
     );
   }
@@ -1361,18 +1024,19 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
       {
         'icon': Icons.inventory_2_outlined,
         'label': 'Inventory',
-        'cb': () => Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => CompartmentInventoryScreen(
-                    isCaregiver: widget.isCaregiver,
-                    patientUid: _uid))),
+        'cb': () {
+          if (widget.onGoToInventory != null) {
+            widget.onGoToInventory!();
+          } else {
+            widget.onGoToMeds();
+          }
+        },
       },
       {
-        'icon': Icons.wifi_rounded,
-        'label': 'Device\nConnected',
+        'icon': LucideIcons.qrCode,
+        'label': 'Pair\nCaregiver',
         'cb': () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => DeviceConnectedScreen(patientUid: _uid))),
+            MaterialPageRoute(builder: (_) => const PairCaregiverScreen())),
       },
     ];
 

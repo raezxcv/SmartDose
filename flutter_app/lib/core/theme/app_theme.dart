@@ -52,6 +52,8 @@ class AppTheme {
       useMaterial3: true,
       fontFamily: fontFamilyName,
       brightness: Brightness.light,
+      focusColor: Colors.transparent,
+      highlightColor: Colors.transparent,
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryEmerald,
         brightness: Brightness.light,
@@ -114,6 +116,8 @@ class AppTheme {
       useMaterial3: true,
       fontFamily: fontFamilyName,
       brightness: Brightness.dark,
+      focusColor: Colors.transparent,
+      highlightColor: Colors.transparent,
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryEmerald,
         brightness: Brightness.dark,

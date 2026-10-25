@@ -20,11 +20,15 @@ import '../../../shared/widgets/smartdose_loading.dart';
 class PatientProfileTab extends ConsumerStatefulWidget {
   final VoidCallback onSignOut;
   final String fallbackName;
+  final String? patientUid;
+  final VoidCallback? onNavigateToInventory;
 
   const PatientProfileTab({
     super.key,
     required this.onSignOut,
     required this.fallbackName,
+    this.patientUid,
+    this.onNavigateToInventory,
   });
 
   @override
@@ -1095,10 +1099,20 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       title: 'Emergency Contacts',
                       subtitle: 'Phone numbers for SIM800L SMS alerts',
                       showDivider: true,
-                      onTap: () => Navigator.push(
+                      onTap: () {
+                        final effectiveUid = (userData?['role'] == 'caregiver')
+                            ? (userData?['linkedPatientUid'] as String? ?? widget.patientUid)
+                            : (widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid);
+                        Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => EmergencyContactsScreen(isCaregiver: userData?['role'] == 'caregiver'))),
+                            builder: (_) => EmergencyContactsScreen(
+                              isCaregiver: userData?['role'] == 'caregiver',
+                              patientUid: effectiveUid,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     _buildNavTile(
                       icon: LucideIcons.link2,
@@ -1166,15 +1180,26 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       title: 'Medicine Inventory',
                       subtitle: 'Compartment stock levels',
                       showDivider: false,
-                      onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
+                      onTap: () {
+                        if (widget.onNavigateToInventory != null) {
+                          widget.onNavigateToInventory!();
+                        } else {
+                          final effectiveUid = (userData?['role'] == 'caregiver')
+                              ? (userData?['linkedPatientUid'] as String? ?? widget.patientUid)
+                              : (widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
                               builder: (_) => PatientMedsTab(
-                                    isCaregiver: userData?['role'] == 'caregiver',
-                                    patientUid: FirebaseAuth.instance.currentUser?.uid,
-                                    initialSection: 'inventory',
-                                    isStandalone: true,
-                                  ))),
+                                isCaregiver: userData?['role'] == 'caregiver',
+                                patientUid: effectiveUid,
+                                initialSection: 'inventory',
+                                isStandalone: true,
+                              ),
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ],
                 ),

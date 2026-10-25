@@ -157,17 +157,32 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
   }
 
   bool get _isDeviceOnline {
+    if (_deviceData == null) return false;
     final rawOnline = _deviceData?['isOnline'] as bool? ?? false;
-    final status = _deviceData?['status'] as String? ?? '';
-    final lastHeartbeat = _deviceData?['lastHeartbeat'] as Timestamp?;
-    bool isOnline = rawOnline || status == 'online' || status == 'ready';
-    if (lastHeartbeat != null) {
-      final diff = DateTime.now().difference(lastHeartbeat.toDate());
-      if (diff.inSeconds > 90) isOnline = false;
-    } else if (!rawOnline && status != 'online') {
-      isOnline = false;
+    final status = (_deviceData?['status'] as String? ?? '').toLowerCase();
+
+    // Helper: parse a Firestore field into a DateTime (supports Timestamp, String, int)
+    DateTime? _parseTs(dynamic v) {
+      if (v is Timestamp) return v.toDate();
+      if (v is String) return DateTime.tryParse(v);
+      if (v is int) return DateTime.fromMillisecondsSinceEpoch(v);
+      return null;
     }
-    return isOnline;
+
+    // Accept either lastHeartbeat (ESP32) or lastSeen (Raspberry Pi)
+    final lastHeartbeatTime =
+        _parseTs(_deviceData?['lastHeartbeat']) ??
+        _parseTs(_deviceData?['lastSeen']);
+
+    if (lastHeartbeatTime != null) {
+      final diff = DateTime.now().difference(lastHeartbeatTime);
+      // Allow up to 5 minutes to handle Raspberry Pi's less-frequent updates
+      if (diff.inMinutes > 5) return false;
+      return rawOnline || status == 'online' || status == 'ready';
+    }
+
+    // No heartbeat timestamp at all — trust isOnline flag directly
+    return rawOnline || status == 'online' || status == 'ready';
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>>? get _activityLogsStream {
@@ -236,40 +251,43 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
           // ─── VIDEO BLOCK (16:9 Aspect Ratio) ────────
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _toggleControls,
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.black : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: isDark ? Colors.transparent : const Color(0xFFE2E8F0),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Stack(
-                    children: [
-                      // Live MJPEG stream — auto-connects, auto-retries, shows LIVE badge
-                      Positioned.fill(
-                        child: MjpegStreamView(
-                          key: ValueKey(_streamKey),
-                          streamUrl: streamUrl,
-                          isOnline: isOnline,
-                          fit: BoxFit.cover,
-                          onRetry: () => setState(() => _streamKey++),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggleControls,
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: isDark ? Colors.transparent : const Color(0xFFE2E8F0),
+                          width: 1.5,
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+                            blurRadius: 20,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
+                      child: Stack(
+                        children: [
+                          // Live MJPEG stream — auto-connects, auto-retries, shows LIVE badge
+                          Positioned.fill(
+                            child: MjpegStreamView(
+                              key: ValueKey(_streamKey),
+                              streamUrl: streamUrl,
+                              isOnline: isOnline,
+                              fit: BoxFit.contain,
+                              onRetry: () => setState(() => _streamKey++),
+                            ),
+                          ),
 
                       // Animated Overlay Controls (Fades in/out on tap & auto-hide)
                       AnimatedOpacity(
@@ -424,7 +442,9 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
                           ),
                         ),
                       ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),

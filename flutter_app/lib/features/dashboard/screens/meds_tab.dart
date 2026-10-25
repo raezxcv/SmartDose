@@ -30,8 +30,13 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   late List<DateTime> _weekDays;
   late String _selectedSection;
 
+  // Linked device ID — fetched from users/{uid}.deviceId on init
+  String? _linkedDeviceId;
+
   Stream<QuerySnapshot<Map<String, dynamic>>>? _schedulesStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _compartmentsStream;
+  StreamSubscription? _compartmentSub;
+  bool _isInventoryLoaded = false;
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _latestCompartmentDocs = [];
 
   String? get _uid => widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid;
@@ -45,6 +50,12 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   }
 
   @override
+  void dispose() {
+    _compartmentSub?.cancel();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(PatientMedsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.patientUid != widget.patientUid) {
@@ -55,22 +66,65 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     }
   }
 
+  // ── Resolve which deviceId this patient is connected to, then start streams
   void _initStreams() {
     final uid = _uid;
-    if (uid != null && uid.isNotEmpty) {
-      _schedulesStream = FirebaseFirestore.instance
-          .collection('schedules')
-          .where('patientUid', isEqualTo: uid)
-          .snapshots();
-
-      _compartmentsStream = FirebaseFirestore.instance
-          .collection('compartments')
-          .where('patientUid', isEqualTo: uid)
-          .snapshots();
-    } else {
+    if (uid == null || uid.isEmpty) {
       _schedulesStream = null;
       _compartmentsStream = null;
+      _compartmentSub?.cancel();
+      return;
     }
+
+    _schedulesStream = FirebaseFirestore.instance
+        .collection('schedules')
+        .where('patientUid', isEqualTo: uid)
+        .snapshots();
+
+    // Fetch deviceId from users/{uid} first, then subscribe to compartments
+    // by deviceId so ALL accounts connected to the same dispenser see all 10 slots.
+    FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .get()
+        .then((userDoc) {
+      final deviceId = (userDoc.data()?['deviceId'] as String? ?? '').trim();
+      if (!mounted) return;
+      setState(() => _linkedDeviceId = deviceId.isNotEmpty ? deviceId : null);
+      _subscribeToCompartments(uid, deviceId);
+    }).catchError((_) {
+      if (mounted) _subscribeToCompartments(uid, '');
+    });
+  }
+
+  // Subscribe to compartments: prefer deviceId-based query, fallback to patientUid
+  void _subscribeToCompartments(String uid, String deviceId) {
+    _compartmentSub?.cancel();
+
+    final query = deviceId.isNotEmpty
+        ? FirebaseFirestore.instance
+            .collection('compartments')
+            .where('deviceId', isEqualTo: deviceId)
+            .orderBy('compartmentNumber')
+        : FirebaseFirestore.instance
+            .collection('compartments')
+            .where('patientUid', isEqualTo: uid)
+            .orderBy('compartmentNumber');
+
+    _compartmentsStream = query.snapshots().handleError((err) {
+      debugPrint('Compartments stream error: $err');
+    });
+
+    _compartmentSub = _compartmentsStream!.listen((snap) {
+      if (mounted) {
+        setState(() {
+          _latestCompartmentDocs = snap.docs;
+          _isInventoryLoaded = true;
+        });
+      }
+    }, onError: (err) {
+      debugPrint('Compartments listener error: $err');
+    });
   }
 
   void _generateWeekDays() {
@@ -88,47 +142,89 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   // Medication Schedule Setup (Workflow Step 2: From Configured Inventory)
   // ─────────────────────────────────────────────────────────────────────────
 
-  void _showMedicationSheet({DocumentSnapshot<Map<String, dynamic>>? editDoc}) {
+  Future<void> _showMedicationSheet({DocumentSnapshot<Map<String, dynamic>>? editDoc}) async {
     final isEditing = editDoc != null;
     final editData = editDoc?.data();
+    final uid = _uid;
+
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> comps = _latestCompartmentDocs;
+    if (comps.isEmpty && !_isInventoryLoaded && uid != null) {
+      try {
+        final snap = await FirebaseFirestore.instance
+            .collection('compartments')
+            .where('patientUid', isEqualTo: uid)
+            .get();
+        comps = snap.docs;
+        if (mounted) {
+          setState(() {
+            _latestCompartmentDocs = comps;
+            _isInventoryLoaded = true;
+          });
+        }
+      } catch (e) {
+        debugPrint('Error loading compartments before sheet: $e');
+        return;
+      }
+    }
 
     // Filter only occupied/configured compartments from Pill Inventory
-    final availableComps = _latestCompartmentDocs.where((doc) {
-      final name = (doc.data()['medicationName'] as String? ?? '').trim();
-      return name.isNotEmpty;
+    // A compartment is configured if medicationName is not empty OR stockCount > 0
+    final availableComps = comps.where((doc) {
+      final data = doc.data();
+      final name = (data['medicationName'] as String? ?? '').trim();
+      final stock = (data['stockCount'] as num?)?.toInt() ?? 0;
+      return name.isNotEmpty || stock > 0;
     }).toList();
 
+    // Show modal ONLY when ALL pill compartments are empty AND no medication is assigned
     if (availableComps.isEmpty) {
+      if (!mounted) return;
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
           title: const Row(
             children: [
               Icon(Icons.inventory_2_outlined, color: Color(0xFFF59E0B)),
               SizedBox(width: 10),
-              Text('Inventory Setup Needed'),
+              Expanded(
+                child: Text('Inventory Setup Needed', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              ),
             ],
           ),
-          content: const Text(
-            'Before creating a medication schedule, please configure at least one compartment in the Pill Inventory first. Each schedule links directly to an active compartment.',
-            style: TextStyle(fontSize: 14, height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00A36C),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: const SingleChildScrollView(
+              child: Text(
+                'Before creating a medication schedule, please configure at least one compartment in the Pill Inventory first. Each schedule links directly to an active compartment.',
+                style: TextStyle(fontSize: 14, height: 1.45),
               ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                setState(() => _selectedSection = 'inventory');
-              },
-              child: const Text('Go to Pill Inventory', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          actions: [
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00A36C),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() => _selectedSection = 'inventory');
+                  },
+                  child: const Text('Go to Pill Inventory', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ],
             ),
           ],
         ),
@@ -160,6 +256,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           : 0,
     );
     String selectedFreq = editData?['frequency'] ?? 'Daily';
+
+    if (!mounted) return;
 
     final cardBgColor = Theme.of(context).colorScheme.surface;
     final primaryTextColor = Theme.of(context).colorScheme.onSurface;
@@ -464,8 +562,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                           await FirebaseFirestore.instance.collection('schedules').add(docData);
                         }
 
-                        if (mounted) {
+                        if (ctx.mounted) {
                           Navigator.pop(ctx);
+                        }
+                        if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(isEditing ? '$medName schedule updated!' : '$medName schedule created for $selectedCompCode!'),
@@ -1083,11 +1183,40 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           children: [
             _buildInventorySummaryHeader(10, occupiedCount, lowCount, emptyCount),
             const SizedBox(height: 16),
-            ...List.generate(10, (idx) {
-              final slotNum = idx + 1;
-              final doc = docMap[slotNum];
-              return _buildCompartmentSlotCard(slotNum, doc, isDark, cardBgColor, primaryTextColor, secondaryTextColor);
-            }),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 720;
+                final cards = List.generate(10, (idx) {
+                  final slotNum = idx + 1;
+                  final doc = docMap[slotNum];
+                  return _buildCompartmentSlotCard(
+                    slotNum,
+                    doc,
+                    isDark,
+                    cardBgColor,
+                    primaryTextColor,
+                    secondaryTextColor,
+                  );
+                });
+
+                if (isWide) {
+                  return Wrap(
+                    spacing: 16,
+                    runSpacing: 14,
+                    children: cards.map((card) {
+                      return SizedBox(
+                        width: (constraints.maxWidth - 16) / 2,
+                        child: card,
+                      );
+                    }).toList(),
+                  );
+                }
+
+                return Column(
+                  children: cards,
+                );
+              },
+            ),
           ],
         );
       },
@@ -1135,7 +1264,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       decoration: BoxDecoration(
         color: cardBgColor,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor, width: (isLow || isEmpty) ? 1.5 : 1),
+        border: Border.all(
+          color: borderColor,
+          width: (isLow || isEmpty) ? 1.5 : 1,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
@@ -1148,46 +1280,53 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isAssigned ? const Color(0xFFE6F7F0) : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Comp $slotNum',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: isAssigned ? const Color(0xFF00A36C) : secondaryTextColor,
-                      ),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isAssigned
+                      ? const Color(0xFFE6F7F0)
+                      : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Comp $slotNum',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: isAssigned ? const Color(0xFF00A36C) : secondaryTextColor,
                   ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isAssigned ? medName : 'Empty / Unassigned',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isAssigned ? primaryTextColor : secondaryTextColor,
-                        ),
-                      ),
-                      if (isAssigned && dosage.isNotEmpty)
-                        Text(
-                          dosage,
-                          style: TextStyle(fontSize: 12, color: secondaryTextColor),
-                        ),
-                    ],
-                  ),
-                ],
+                ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isAssigned ? medName : 'Empty / Unassigned',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: isAssigned ? primaryTextColor : secondaryTextColor,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isAssigned
+                          ? (dosage.isNotEmpty ? dosage : 'Configured slot')
+                          : 'No medication assigned',
+                      style: TextStyle(fontSize: 12, color: secondaryTextColor),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
               if (!isAssigned)
                 _inventoryStatusBadge('Empty Slot', Colors.grey, Colors.grey.withValues(alpha: 0.15))
               else if (isEmpty)
@@ -1226,13 +1365,13 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
             ],
           ),
 
-          if (refilledStr != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Last refilled: $refilledStr',
-              style: TextStyle(fontSize: 11, color: secondaryTextColor),
-            ),
-          ],
+          const SizedBox(height: 6),
+          Text(
+            isAssigned && refilledStr != null
+                ? 'Last refilled: $refilledStr'
+                : (isAssigned ? 'Stock ready for dispensing' : 'Dispenser slot available'),
+            style: TextStyle(fontSize: 11, color: secondaryTextColor),
+          ),
 
           // Caregiver Editing Controls (Role-based permissions)
           if (widget.isCaregiver) ...[
@@ -1249,8 +1388,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   ),
                   onPressed: () => _showUpdateMedNameSheet(context, slotNum, data, doc?.reference),
                   icon: const Icon(Icons.edit_outlined, size: 15),
-                  label: Text(isAssigned ? 'Edit Medication' : 'Assign Medication',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  label: Text(
+                    isAssigned ? 'Edit Medication' : 'Assign Medication',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
                 ),
                 if (isAssigned) ...[
                   const SizedBox(width: 8),

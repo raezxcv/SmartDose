@@ -11,7 +11,6 @@ import 'meds_tab.dart';
 import 'history_tab.dart';
 import 'alerts_tab.dart';
 import 'profile_tab.dart';
-import 'compartment_inventory_screen.dart';
 import '../../pairing/services/pairing_service.dart';
 import '../../pairing/screens/connect_patient_screen.dart';
 import '../../pairing/screens/linked_account_screen.dart';
@@ -259,6 +258,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
               PatientProfileTab(
                 fallbackName: _displayName,
                 onSignOut: widget.onSignOut,
+                patientUid: _linkedPatientUid,
+                onNavigateToInventory: () => _switchTab(1, section: 'inventory'),
               ),
             ],
           ),
@@ -422,7 +423,6 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
   Stream<QuerySnapshot<Map<String, dynamic>>>? _todayLogsStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _compartmentsStream;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _patientUserDocStream;
-  Stream<DocumentSnapshot<Map<String, dynamic>>>? _deviceStream;
 
   String? _deviceId;
   StreamSubscription? _userSub;
@@ -526,8 +526,15 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
       try {
         final url = Uri.parse(
             'https://smart-pill-dispenser-baa02-default-rtdb.firebaseio.com/hardware/emergency_trigger.json');
-        await http.put(url, body: jsonEncode(true));
-      } catch (_) {}
+        final resp = await http.put(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: 'true',
+        ).timeout(const Duration(seconds: 8));
+        debugPrint('[Emergency/Caregiver] RTDB PUT status: ${resp.statusCode}');
+      } catch (e) {
+        debugPrint('[Emergency/Caregiver] RTDB trigger warning: $e');
+      }
 
       // Queue SMS alerts to contacts
       try {
@@ -637,7 +644,6 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
       _todayLogsStream = null;
       _compartmentsStream = null;
       _patientUserDocStream = null;
-      _deviceStream = null;
       return;
     }
 
@@ -666,10 +672,6 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
         if (dId != null && dId != _deviceId) {
           setState(() {
             _deviceId = dId;
-            _deviceStream = FirebaseFirestore.instance
-                .collection('devices')
-                .doc(dId)
-                .snapshots();
           });
         }
       }
@@ -880,7 +882,19 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
             ),
             child: const Icon(LucideIcons.scanLine, color: Colors.white, size: 32),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Text(
+              'Not Connected',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 10),
           const Text(
             'No Patient Linked Yet',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
@@ -975,152 +989,211 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     Color secondaryTextColor,
     Color emerald,
   ) {
-    final patientName = widget.linkedPatient?['patientName'] ?? 'Linked Patient';
-    final patientEmail = widget.linkedPatient?['patientEmail'] ?? '';
-
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: _deviceStream,
-      builder: (context, devSnap) {
-        final devData = devSnap.data?.data();
-        final bool isOnline = devData?['isOnline'] == true || devData?['status'] == 'online';
-        final String deviceId = _deviceId ?? (devData?['deviceId'] as String? ?? 'Not paired');
+      stream: _patientUserDocStream,
+      builder: (context, userSnap) {
+        final userData = userSnap.data?.data();
+        final patientName = userData?['displayName'] ?? userData?['name'] ?? widget.linkedPatient?['patientName'] ?? 'Linked Patient';
+        final patientEmail = userData?['email'] ?? widget.linkedPatient?['patientEmail'] ?? '';
+        final photoUrl = userData?['photoUrl'] as String? ?? widget.linkedPatient?['photoUrl'] as String?;
 
-        return Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: emerald,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: emerald.withValues(alpha: 0.32),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'LINKED PATIENT',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: isOnline ? const Color(0xFF6EE7B7) : const Color(0xFFFCD34D),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          isOnline ? 'Online ($deviceId)' : 'Offline ($deviceId)',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  AppAvatar(
-                    name: patientName,
-                    size: 52,
-                    showGradientBorder: true,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          patientName,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        if (patientEmail.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              patientEmail,
-                              style: const TextStyle(fontSize: 13, color: Colors.white70),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(LucideIcons.userCog, color: Colors.white, size: 20),
-                    tooltip: 'Manage Pairing',
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const LinkedAccountScreen(isCaregiver: true)),
-                      );
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              // Capsule button "Manage Patient"
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: emerald,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                  ),
-                  onPressed: widget.onGoToPatient,
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Manage Patient',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _schedulesStream,
+          builder: (context, schedSnap) {
+                final schedDocs = schedSnap.data?.docs ?? [];
+                final now = DateTime.now();
+
+                Map<String, dynamic>? nextDose;
+                DateTime? nextDoseTime;
+                for (final doc in schedDocs) {
+                  final data = doc.data();
+                  final ts = data['scheduledTime'] as Timestamp?;
+                  if (ts != null) {
+                    final t = ts.toDate();
+                    final todayTime = DateTime(now.year, now.month, now.day, t.hour, t.minute);
+                    if (todayTime.isAfter(now)) {
+                      if (nextDoseTime == null || todayTime.isBefore(nextDoseTime)) {
+                        nextDose = data;
+                        nextDoseTime = todayTime;
+                      }
+                    }
+                  }
+                }
+
+                String? nextDoseFormatted;
+                if (nextDoseTime != null) {
+                  nextDoseFormatted = DateFormat('hh:mm a').format(nextDoseTime);
+                }
+
+                return Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: emerald,
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: emerald.withValues(alpha: 0.32),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
                       ),
-                      SizedBox(width: 6),
-                      Icon(Icons.arrow_forward_rounded, size: 18),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'LINKED PATIENT',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text(
+                              'Connected',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          AppAvatar(
+                            name: patientName,
+                            photoUrl: photoUrl,
+                            size: 52,
+                            showGradientBorder: true,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  patientName,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                if (nextDose != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(LucideIcons.pill, size: 13, color: Colors.white),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            '${nextDose['medicationName'] ?? 'Next Dose'} (${nextDose['dosage'] ?? ''}) · ${nextDoseFormatted ?? ''}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.white,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                else if (patientEmail.isNotEmpty)
+                                  Text(
+                                    patientEmail,
+                                    style: const TextStyle(fontSize: 13, color: Colors.white70),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(LucideIcons.userCog, color: Colors.white, size: 20),
+                            tooltip: 'Manage Pairing',
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const LinkedAccountScreen(isCaregiver: true)),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      // Capsule button "Manage Patient"
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: emerald,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                          ),
+                          onPressed: widget.onGoToPatient,
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Manage Patient',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                              ),
+                              SizedBox(width: 6),
+                              Icon(Icons.arrow_forward_rounded, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      // Outlined Emergency Dispense button
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white70, width: 1.8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                          ),
+                          onPressed: _onCaregiverEmergencyDispense,
+                          icon: const Icon(Icons.emergency_rounded, size: 20, color: Colors.white),
+                          label: const Text(
+                            'Emergency Dispense',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
         );
-      },
-    );
   }
 
   Widget _buildActionableAlertsBanner(
@@ -1508,17 +1581,7 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
                 ),
                 GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CompartmentInventoryScreen(
-                          isCaregiver: true,
-                          patientUid: widget.patientUid,
-                        ),
-                      ),
-                    );
-                  },
+                  onTap: widget.onGoToInventory,
                   child: Text(
                     'Manage & Refill',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: emerald),
@@ -1592,12 +1655,6 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
         'label': 'Pill\nInventory',
         'color': emerald,
         'cb': widget.onGoToInventory,
-      },
-      {
-        'icon': Icons.emergency_rounded,
-        'label': 'Emergency\nDispense',
-        'color': const Color(0xFFEF4444),
-        'cb': _onCaregiverEmergencyDispense,
       },
       {
         'icon': LucideIcons.libraryBig,
