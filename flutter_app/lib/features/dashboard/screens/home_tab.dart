@@ -442,11 +442,47 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                     d.data()['eventTimeKnown'] != false &&
                     isRecordedIntake(d.data()))
                 .length;
-            final missed = logs
+            final loggedMissed = logs
                 .where((d) =>
                     d.data()['eventTimeKnown'] != false &&
                     d.data()['status'] == 'missed')
                 .length;
+            final unloggedOverdue = schedDocs.where((doc) {
+              final data = doc.data();
+              final ts = data['scheduledTime'] as Timestamp?;
+              if (ts == null) return false;
+              final schedDate = ts.toDate();
+              final scheduledToday = DateTime(
+                now.year,
+                now.month,
+                now.day,
+                schedDate.hour,
+                schedDate.minute,
+              );
+              if (!scheduledToday
+                  .isBefore(now.subtract(const Duration(minutes: 30)))) {
+                return false;
+              }
+              final medName =
+                  (data['medicationName'] as String? ?? '').trim().toLowerCase();
+              final hasMatchingLog = logs.any((logDoc) {
+                final log = logDoc.data();
+                if (log['eventTimeKnown'] == false) return false;
+                final logTs = log['timestamp'] as Timestamp?;
+                if (logTs == null) return false;
+                final logTime = logTs.toDate();
+                final sameMed = log['scheduleId'] == doc.id ||
+                    (medName.isNotEmpty &&
+                        (log['medicationName'] as String? ?? '')
+                                .trim()
+                                .toLowerCase() ==
+                            medName);
+                return sameMed &&
+                    logTime.difference(scheduledToday).abs().inMinutes <= 60;
+              });
+              return !hasMatchingLog;
+            }).length;
+            final missed = loggedMissed + unloggedOverdue;
             final total = schedDocs.isEmpty ? 0 : schedDocs.length;
             final progress = total > 0 ? (taken / total).clamp(0.0, 1.0) : 0.0;
 

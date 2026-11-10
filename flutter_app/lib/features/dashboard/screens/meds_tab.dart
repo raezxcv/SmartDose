@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'alerts_tab.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 import 'package:smartdose/services/compartment_paths.dart';
+import 'package:smartdose/services/dose_outcome.dart';
 import 'package:smartdose/services/hardware_service.dart';
 import '../widgets/standby_control.dart';
 
@@ -19,6 +20,7 @@ class PatientMedsTab extends StatefulWidget {
   final String? Function()? currentUserUid;
   final Duration loadTimeout;
   final HardwareService? hardwareService;
+  final DateTime Function()? now;
 
   const PatientMedsTab({
     super.key,
@@ -30,6 +32,7 @@ class PatientMedsTab extends StatefulWidget {
     this.currentUserUid,
     this.loadTimeout = const Duration(seconds: 12),
     this.hardwareService,
+    this.now,
   });
 
   @override
@@ -52,11 +55,14 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   Timer? _deviceStatusTimer;
   bool _resumingSchedules = false;
   StreamSubscription? _compartmentSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _logsSub;
   bool _isInventoryLoaded = false;
   Object? _inventoryLoadError;
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _latestCompartmentDocs = [];
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _latestLogDocs = [];
 
   FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  DateTime get _now => widget.now != null ? widget.now!() : DateTime.now();
   String? get _uid {
     final patient = widget.patientUid?.trim();
     if (patient != null && patient.isNotEmpty) return patient;
@@ -81,6 +87,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   void dispose() {
     _scopeGeneration++;
     _compartmentSub?.cancel();
+    _logsSub?.cancel();
     _deviceStatusTimer?.cancel();
     super.dispose();
   }
@@ -102,6 +109,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final uid = _uid;
     _linkedDeviceId = null;
     _latestCompartmentDocs = [];
+    _latestLogDocs = [];
     _isInventoryLoaded = false;
     _inventoryLoadError = null;
     _resolvingDevice = uid != null && uid.isNotEmpty;
@@ -109,6 +117,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     _schedulesStream = null;
     _deviceStatusStream = null;
     _compartmentSub?.cancel();
+    _logsSub?.cancel();
     if (uid == null || uid.isEmpty) {
       _schedulesStream = null;
       return;
@@ -134,6 +143,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               .where('deviceId', isEqualTo: deviceId)
               .snapshots());
           _subscribeToCompartments(uid, deviceId, generation);
+          _subscribeToLogs(uid, deviceId, generation);
         }
       });
     }).catchError((Object error) {
@@ -209,6 +219,23 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         });
       }
     });
+  }
+
+  void _subscribeToLogs(String uid, String deviceId, int generation) {
+    if (_uid != uid || generation != _scopeGeneration) return;
+    _logsSub?.cancel();
+    _logsSub = _db
+        .collection('dispensingLogs')
+        .where('patientUid', isEqualTo: uid)
+        .where('deviceId', isEqualTo: deviceId)
+        .snapshots()
+        .listen((snap) {
+      if (mounted && _uid == uid && generation == _scopeGeneration) {
+        setState(() {
+          _latestLogDocs = snap.docs;
+        });
+      }
+    }, onError: (_) {});
   }
 
   int? _compartmentNumber(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
@@ -439,7 +466,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   }
 
   void _generateWeekDays() {
-    final now = DateTime.now();
+    final now = _now;
     final monday = now.subtract(Duration(days: now.weekday - 1));
     _weekDays = List.generate(7, (i) => monday.add(Duration(days: i)));
     final todayIndex = _weekDays.indexWhere(
@@ -2274,9 +2301,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       children: List.generate(7, (index) {
         final date = _weekDays[index];
         final isSelected = index == _selectedDateIndex;
-        final isToday = date.day == DateTime.now().day &&
-            date.month == DateTime.now().month &&
-            date.year == DateTime.now().year;
+        final now = _now;
+        final isToday = date.day == now.day &&
+            date.month == now.month &&
+            date.year == now.year;
 
         return GestureDetector(
           onTap: () => setState(() => _selectedDateIndex = index),
@@ -2444,12 +2472,81 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     );
   }
 
+  String _resolveScheduleStatus(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final med = doc.data() ?? {};
+    final ts = med['scheduledTime'] as Timestamp?;
+    final date = ts?.toDate();
+    if (date == null) {
+      return med['status'] as String? ?? 'Upcoming';
+    }
+    final targetDay =
+        DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    final scheduledOnDay = DateTime(
+      targetDay.year,
+      targetDay.month,
+      targetDay.day,
+      date.hour,
+      date.minute,
+    );
+    final medName =
+        (med['medicationName'] as String? ?? '').trim().toLowerCase();
+
+    final matchingLogs = _latestLogDocs.where((logDoc) {
+      final log = logDoc.data();
+      if (log['patientUid'] != _uid || log['deviceId'] != _linkedDeviceId) {
+        return false;
+      }
+      if (log['eventTimeKnown'] == false) return false;
+      final logTs = log['timestamp'] as Timestamp?;
+      if (logTs == null) return false;
+      final logTime = logTs.toDate();
+      final sameSchedule = log['scheduleId'] == doc.id ||
+          (medName.isNotEmpty &&
+              (log['medicationName'] as String? ?? '').trim().toLowerCase() ==
+                  medName);
+      return sameSchedule &&
+          logTime.difference(scheduledOnDay).abs().inMinutes <= 60;
+    }).toList();
+
+    for (final logDoc in matchingLogs) {
+      final log = logDoc.data();
+      if (isRecordedIntake(log)) {
+        return doseOutcome(log) == 'late' ? 'Late' : 'Taken';
+      }
+    }
+    for (final logDoc in matchingLogs) {
+      if (doseOutcome(logDoc.data()) == 'dispensed') {
+        return 'Dispensed';
+      }
+    }
+    for (final logDoc in matchingLogs) {
+      final outcome = doseOutcome(logDoc.data());
+      if (const [
+        'missed',
+        'failed',
+        'partial',
+        'error',
+        'out_of_stock',
+        'dispense_blocked',
+        'compartment_mismatch',
+      ].contains(outcome)) {
+        return 'Missed';
+      }
+    }
+
+    if (scheduledOnDay
+        .isBefore(_now.subtract(const Duration(minutes: 30)))) {
+      return 'Missed';
+    }
+    return 'Upcoming';
+  }
+
   Widget _buildScheduleCard(DocumentSnapshot<Map<String, dynamic>> doc) {
     final med = doc.data() ?? {};
     final name = med['medicationName'] ?? 'Medication';
     final dosage = med['dosage'] ?? '500 mg';
     final comp = med['compCode'] ?? med['compartment'] ?? 'C1';
-    final status = med['status'] as String? ?? 'Upcoming';
+    final status = _resolveScheduleStatus(doc);
     final ts = med['scheduledTime'] as Timestamp?;
     final date = ts?.toDate();
     final timeNumStr =
@@ -2471,6 +2568,11 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         statusBg = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
         statusText = const Color(0xFF10B981);
         statusIcon = Icons.check_circle_outline_rounded;
+        break;
+      case 'dispensed':
+        statusBg = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE);
+        statusText = const Color(0xFF3B82F6);
+        statusIcon = Icons.sensors_rounded;
         break;
       case 'missed':
         statusBg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);

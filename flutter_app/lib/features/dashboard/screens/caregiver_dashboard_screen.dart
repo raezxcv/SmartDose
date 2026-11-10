@@ -7,6 +7,7 @@ import 'package:smartdose/services/hardware_service.dart';
 import 'package:smartdose/services/emergency_follow_up_service.dart';
 import 'package:smartdose/shared/widgets/emergency_compartment_dialog.dart';
 import 'package:smartdose/services/compartment_paths.dart';
+import 'package:smartdose/services/dose_outcome.dart';
 import 'package:smartdose/services/medication_schedule.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -1640,13 +1641,37 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                 .where((doc) => _isKnownEventOnDay(doc.data(), now))
                 .toList();
 
-            final taken = logs
-                .where((doc) =>
-                    doc.data()['status'] == 'taken' ||
-                    doc.data()['status'] == 'late')
-                .length;
-            final missed =
+            final taken =
+                logs.where((doc) => isRecordedIntake(doc.data())).length;
+            final loggedMissed =
                 logs.where((d) => d.data()['status'] == 'missed').length;
+            final unloggedOverdue = schedDocs.where((doc) {
+              final data = doc.data();
+              final scheduledToday = scheduledDoseForDay(data, now);
+              if (scheduledToday == null ||
+                  !scheduledToday
+                      .isBefore(now.subtract(const Duration(minutes: 30)))) {
+                return false;
+              }
+              final medName =
+                  (data['medicationName'] as String? ?? '').trim().toLowerCase();
+              final hasMatchingLog = logs.any((logDoc) {
+                final log = logDoc.data();
+                final logTs = log['timestamp'] as Timestamp?;
+                if (logTs == null) return false;
+                final logTime = logTs.toDate();
+                final sameMed = log['scheduleId'] == doc.id ||
+                    (medName.isNotEmpty &&
+                        (log['medicationName'] as String? ?? '')
+                                .trim()
+                                .toLowerCase() ==
+                            medName);
+                return sameMed &&
+                    logTime.difference(scheduledToday).abs().inMinutes <= 60;
+              });
+              return !hasMatchingLog;
+            }).length;
+            final missed = loggedMissed + unloggedOverdue;
             final progress = totalScheduled > 0
                 ? (taken / totalScheduled).clamp(0.0, 1.0)
                 : 0.0;
@@ -2170,8 +2195,7 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                         final data = doc.data();
                         final medName =
                             data['medicationName'] as String? ?? 'Medication';
-                        final status = (data['status'] as String? ?? 'unknown')
-                            .toLowerCase();
+                        final status = doseOutcome(data);
                         final ts = data['timestamp'] as Timestamp?;
                         final timeStr =
                             ts != null && data['eventTimeKnown'] != false
@@ -2179,6 +2203,7 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                                 : 'Time unknown';
 
                         final isTaken = status == 'taken' || status == 'late';
+                        final isDispensed = status == 'dispensed';
                         final statusLabel = const {
                               'taken': 'Taken',
                               'late': 'Taken Late',
@@ -2209,7 +2234,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                             'Status unknown';
                         final color = isTaken
                             ? const Color(0xFF10B981)
-                            : const Color(0xFFEF4444);
+                            : isDispensed
+                                ? const Color(0xFF3B82F6)
+                                : const Color(0xFFEF4444);
 
                         return Column(
                           children: [
@@ -2228,7 +2255,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                                     child: Icon(
                                       isTaken
                                           ? Icons.check_rounded
-                                          : Icons.close_rounded,
+                                          : isDispensed
+                                              ? Icons.sensors_rounded
+                                              : Icons.close_rounded,
                                       color: color,
                                       size: 18,
                                     ),

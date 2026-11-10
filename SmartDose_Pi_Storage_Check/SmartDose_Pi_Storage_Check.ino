@@ -42,6 +42,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <ESP32Servo.h>
 #include <WiFi.h>
+#include <nvs.h>
 #include "StandbyPolicy.h"
 #if defined(__has_include)
 #if __has_include("SmartDoseGatewaySecrets.h")
@@ -406,11 +407,16 @@ struct CloudAck {
   uint32_t stockRevision;
   bool discardedOwner;
 };
+enum GatewayDiagnosticState : uint8_t {
+  GW_UNCONFIGURED, GW_WAITING, GW_FALLBACK, GW_CONNECTED, GW_ERROR
+};
+
 struct CloudStatus {
   bool wifi;
   bool authenticated;
   uint32_t lastCloudSuccess;
   bool remotePending;
+  uint8_t gatewayState;
   char ip[16];
 };
 struct SmsJob {
@@ -710,6 +716,64 @@ static bool localSmsInFlight = false, localSmsQuarantined = false, offlineOutage
 static int localSmsAlertIndex = -1, localSmsRecipient = -1;
 static uint32_t localSmsRetryAt[3][OFFLINE_CONTACT_LIMIT] = {};
 static char localSmsOutcome[17] = "none";
+
+// The health flag reflects only the current boot's validation; it does not
+// prove that a journal exists, that writes work, or that earlier doses are safe.
+const char* journalDiagnosticLabel(bool ready, bool healthy) {
+  if (!ready) return "JRN: Unknown";
+  return healthy ? "JRN: No error" : "JRN: Check";
+}
+
+// Read aggregate NVS entry counts only. Never create, erase or change keys.
+bool storageDiagnosticReadStats(uint32_t& freeEntries, uint32_t& totalEntries) {
+  freeEntries = 0;
+  totalEntries = 0;
+  nvs_stats_t stats = {};
+  if (nvs_get_stats(nullptr, &stats) != ESP_OK || !stats.total_entries ||
+      stats.free_entries > stats.total_entries) return false;
+  freeEntries = static_cast<uint32_t>(stats.free_entries);
+  totalEntries = static_cast<uint32_t>(stats.total_entries);
+  return true;
+}
+
+// Free entries are not bytes and do not guarantee that a blob write can fit.
+void formatNvsDiagnostic(char* out, size_t capacity, bool statsAvailable,
+    uint32_t freeEntries, uint32_t totalEntries) {
+  if (!out || !capacity) return;
+  if (!statsAvailable || !totalEntries || freeEntries > totalEntries)
+    snprintf(out, capacity, "NVS: No stats");
+  else if (freeEntries > 99999UL)
+    snprintf(out, capacity, "NVS free: >99999");
+  else
+    snprintf(out, capacity, "NVS free: %lu", static_cast<unsigned long>(freeEntries));
+}
+
+// These short labels never include network addresses, credentials or data.
+uint8_t gatewayDiagnosticAfterConfig(bool configured) {
+  return configured ? GW_WAITING : GW_UNCONFIGURED;
+}
+
+uint8_t gatewayDiagnosticAfterResponse(int code) {
+  return code >= 200 && code < 300 ? GW_CONNECTED : GW_ERROR;
+}
+
+uint8_t gatewayDiagnosticVisibleState(bool configured, bool wifi, uint8_t state,
+    uint32_t lastResult, uint32_t now) {
+  const uint8_t initial = gatewayDiagnosticAfterConfig(configured);
+  if (initial == GW_WAITING && wifi && lastResult && uint32_t(now - lastResult) < 90000UL) return state;
+  return initial;
+}
+
+const char* gatewayDiagnosticLabel(uint8_t state) {
+  switch (state) {
+    case GW_UNCONFIGURED: return "Pi: No setup";
+    case GW_WAITING: return "Pi: Waiting";
+    case GW_FALLBACK: return "Pi: No connect";
+    case GW_CONNECTED: return "Pi: Reply OK";
+    case GW_ERROR: return "Pi: Reply error";
+    default: return "Pi: Waiting";
+  }
+}
 
 bool standbyActionsAllowed() {
   return localStandby.known && standbyBootReconciled && standbyCanDispense(localStandby.record);
@@ -1484,6 +1548,8 @@ bool scheduleRequestInWindow(const HardwareRequest& request, uint32_t utc) {
   return day == request.scheduledDay && age >= 0 && age <= 4;
 }
 
+const char* resetReasonLabel(esp_reset_reason_t reason);
+
 void processHardwareRequest() {
   if (!hardwareRequestQueue || !hardwareResultQueue || isOperationActive) return;
   HardwareRequest request = {};
@@ -1509,7 +1575,15 @@ void processHardwareRequest() {
     activeCommandId = request.commandId;
     if (request.kind == HW_RESUME_SCHEDULES) {
       const char* error = resumeSchedulesAfterReview();
-      if (error) strlcpy(result.error, error, sizeof(result.error));
+      if (error) {
+        uint32_t freeEntries = 0, totalEntries = 0;
+        const bool statsAvailable = storageDiagnosticReadStats(freeEntries, totalEntries);
+        char nvsLabel[17];
+        formatNvsDiagnostic(nvsLabel, sizeof(nvsLabel), statsAvailable, freeEntries, totalEntries);
+        snprintf(result.error, sizeof(result.error), "%s (%s, %s, Reset: %s)", error,
+            journalDiagnosticLabel(preferencesReady, localScheduleJournalHealthy),
+            nvsLabel, resetReasonLabel(esp_reset_reason()));
+      }
       else result.ok = true;
     } else if (request.kind == HW_SYNC || request.kind == HW_RESTART) {
       result.ok = true;
@@ -2175,10 +2249,28 @@ void updateLCDDisplay() {
         break;
       default: {
         CloudStatus status = {};
+        status.gatewayState = GW_WAITING;
         if (cloudStatusQueue) xQueuePeek(cloudStatusQueue, &status, 0);
         first = DEVICE_ID + " " + FIRMWARE_VERSION;
-        second = (millis() / 4000) % 2 && localPairingCode.pin[0] ?
-            "PAIR PIN: " + String(localPairingCode.pin) : status.wifi ? String(status.ip) : "Local mode ready";
+        const uint8_t page = (millis() / 4000) % 6;
+        if (page == 2) second = gatewayDiagnosticLabel(status.gatewayState);
+        else if (page == 3) second = journalDiagnosticLabel(preferencesReady, localScheduleJournalHealthy);
+        else if (page == 4) {
+          static bool sampled = false, statsAvailable = false;
+          static uint32_t lastSample = 0, freeEntries = 0, totalEntries = 0;
+          const uint32_t now = millis();
+          if (!sampled || uint32_t(now - lastSample) >= 10000UL) {
+            statsAvailable = storageDiagnosticReadStats(freeEntries, totalEntries);
+            sampled = true;
+            lastSample = now;
+          }
+          char label[17];
+          formatNvsDiagnostic(label, sizeof(label), statsAvailable, freeEntries, totalEntries);
+          second = label;
+        }
+        else if (page == 5) second = String("Reset: ") + resetReasonLabel(esp_reset_reason());
+        else if (page == 1 && localPairingCode.pin[0]) second = "PAIR PIN: " + String(localPairingCode.pin);
+        else second = status.wifi ? String(status.ip) : "Local mode ready";
         break;
       }
     }
@@ -2297,7 +2389,7 @@ void setup() {
   // Visible during standalone tests, when the enclosure blocks USB/button access.
   // This is a timed notice, not a delay: controls and SOS remain responsive.
   showLocalNotice(standbyActionsAllowed() ? (startupHomed ? String("SmartDose ") + FIRMWARE_VERSION : "Homing failed") : "Checking state",
-      standbyActionsAllowed() ? (startupHomed ? String("Reset: ") + resetReasonLabel(esp_reset_reason()) : "Check Hall sensor") : "Connect to wake", 12000);
+      standbyActionsAllowed() ? (startupHomed ? String("Reset: ") + resetReasonLabel(esp_reset_reason()) : "Check Hall sensor") : String("Reset: ") + resetReasonLabel(esp_reset_reason()), 12000);
 }
 
 void loop() {
@@ -2397,9 +2489,16 @@ static bool piGatewayCooldown = false;
 static uint32_t piGatewayFailedAt = 0;
 static bool piGatewayRequestInFlight = false;
 static bool piGatewayResponseWasGateway = false;
+// Only cloudTask writes these; cloudPublishStatus snapshots them into a queue.
+static uint8_t gatewayDiagnosticState = GW_WAITING;
+static uint32_t gatewayDiagnosticLastResult = 0;
 
 void piGatewayRecordResponse(int code) {
   piGatewayResponseWasGateway = piGatewayRequestInFlight;
+  if (piGatewayRequestInFlight) {
+    gatewayDiagnosticState = gatewayDiagnosticAfterResponse(code);
+    gatewayDiagnosticLastResult = millis();
+  }
   if (piGatewayRequestInFlight && (code < 0 || code == 403 || code >= 500)) {
     piGatewayCooldown = true;
     piGatewayFailedAt = millis();
@@ -2411,6 +2510,8 @@ void piGatewayRecordResponse(int code) {
 // request. It never retries the current operation, which may have taken effect.
 void piGatewayRecordParseFailure() {
   if (piGatewayResponseWasGateway) {
+    gatewayDiagnosticState = GW_ERROR;
+    gatewayDiagnosticLastResult = millis();
     piGatewayCooldown = true;
     piGatewayFailedAt = millis();
   }
@@ -2458,6 +2559,8 @@ bool beginTlsRequest(HTTPClient& http, WiFiClientSecure& client, const String& u
       }
       // No HTTP request was dispatched: only here is a direct attempt safe.
       client.stop();
+      gatewayDiagnosticState = GW_FALLBACK;
+      gatewayDiagnosticLastResult = millis();
       piGatewayCooldown = true;
       piGatewayFailedAt = millis();
     }
@@ -2700,6 +2803,8 @@ bool cloudSnapshot(LocalSnapshot& output) {
 void cloudPublishStatus() {
   CloudStatus status = {};
   status.wifi = WiFi.status() == WL_CONNECTED;
+  status.gatewayState = gatewayDiagnosticVisibleState(piGatewayConfigured(), status.wifi,
+      gatewayDiagnosticState, gatewayDiagnosticLastResult, millis());
   status.lastCloudSuccess = lastCloudSuccess;
   status.remotePending = cloudRemoteHold;
   status.authenticated = status.wifi && !firebaseIdToken.isEmpty() && hardwareAccessReady &&
@@ -3456,8 +3561,11 @@ bool scheduleWindowOpen(uint32_t dueDay, uint32_t currentDay, int dueMinute, int
   return age >= 0 && age <= 4;
 }
 
-void queueOfflineScheduleCache(JsonDocument& documents, const String& owner) {
+void queueOfflineScheduleCache(JsonDocument& documents, const String& owner,
+    const LocalSnapshot& snapshot) {
   static ScheduleCacheUpdate update = {};
+  static ScheduleCacheUpdate lastQueued = {};
+  static bool hasLastQueued = false;
   update = {};
   update.complete = true;
   update.syncedUtc = uint32_t(time(nullptr));
@@ -3469,6 +3577,7 @@ void queueOfflineScheduleCache(JsonDocument& documents, const String& owner) {
   DynamicJsonDocument dispatched(12288);
   if (!rtdbGet("/hardware/" + DEVICE_ID + "/dispatched/" + day, dispatched)) {
     update.complete = false;
+    hasLastQueued = false;
     if (scheduleCacheQueue) xQueueOverwrite(scheduleCacheQueue, &update);
     return;
   }
@@ -3492,7 +3601,21 @@ void queueOfflineScheduleCache(JsonDocument& documents, const String& owner) {
     row.medicationHash = workflowMedicationHash(schedule.medicationName, schedule.dosage);
     strlcpy(row.id, schedule.id, sizeof(row.id));
   }
-  if (scheduleCacheQueue) xQueueOverwrite(scheduleCacheQueue, &update);
+  if (update.complete && hasLastQueued && snapshot.offlineScheduleReady &&
+      snapshot.offlineScheduleCount == update.count &&
+      update.count == lastQueued.count &&
+      strcmp(update.patientUid, lastQueued.patientUid) == 0 &&
+      strcmp(update.deviceId, lastQueued.deviceId) == 0 &&
+      memcmp(update.rows, lastQueued.rows, sizeof(CachedSchedule) * update.count) == 0 &&
+      update.syncedUtc >= snapshot.offlineScheduleSyncedUtc &&
+      uint32_t(update.syncedUtc - snapshot.offlineScheduleSyncedUtc) < 3600UL) {
+    return;
+  }
+  if (scheduleCacheQueue) {
+    xQueueOverwrite(scheduleCacheQueue, &update);
+    lastQueued = update;
+    hasLastQueued = update.complete;
+  }
 }
 
 ScheduleQueryResult runScheduleQueryAttempt(unsigned capacity,
@@ -3504,7 +3627,7 @@ ScheduleQueryResult runScheduleQueryAttempt(unsigned capacity,
   // Release unused query capacity before the nested RTDB/TLS request.  Each
   // failed attempt goes out of scope before another document is allocated.
   schedules.shrinkToFit();
-  queueOfflineScheduleCache(schedules, owner);
+  queueOfflineScheduleCache(schedules, owner, snapshot);
   DateTime now((uint32_t)(time(nullptr) + LOCAL_OFFSET_SECONDS));
   uint32_t today = DateTime(now.year(), now.month(), now.day()).unixtime();
   for (JsonObject entry : schedules.as<JsonArray>()) {

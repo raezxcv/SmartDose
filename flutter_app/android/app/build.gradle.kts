@@ -36,7 +36,9 @@ android {
         create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String
             keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
+            val configuredStoreFile = file(keystoreProperties["storeFile"] as String)
+            val fallbackStoreFile = rootProject.file("../../.signing/smartdose-release.jks")
+            storeFile = if (configuredStoreFile.exists()) configuredStoreFile else fallbackStoreFile
             storePassword = keystoreProperties["storePassword"] as String
         }
     }

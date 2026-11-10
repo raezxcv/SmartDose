@@ -16,7 +16,8 @@ Widget _medicationScreen(_MemoryFirestore db,
         {String? patientUid = 'patient-a',
         String section = 'inventory',
         bool isCaregiver = true,
-        HardwareService? hardwareService}) =>
+        HardwareService? hardwareService,
+        DateTime Function()? now}) =>
     MaterialApp(
       home: Scaffold(
         body: PatientMedsTab(
@@ -27,6 +28,7 @@ Widget _medicationScreen(_MemoryFirestore db,
           initialSection: section,
           loadTimeout: const Duration(seconds: 1),
           hardwareService: hardwareService,
+          now: now,
         ),
       ),
     );
@@ -574,6 +576,81 @@ void main() {
     expect(find.textContaining('Enter dosage details'), findsOneWidget);
     expect(find.text('Confirm Assignment'), findsNothing);
     expect(db.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets(
+      'schedule cards reflect Taken, Dispensed, Missed, and Upcoming from dispensing logs and overdue window',
+      (tester) async {
+    final fixedNow = DateTime(2026, 10, 25, 14, 0);
+    final docs = emptyDevice();
+    docs['schedules/sched-taken'] = {
+      'patientUid': 'patient-a',
+      'deviceId': 'SD-0124',
+      'medicationName': 'Med Taken',
+      'dosage': '10 mg',
+      'compCode': 'C1',
+      'frequency': 'Daily',
+      'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime(2026, 10, 1, 8, 0)),
+    };
+    docs['schedules/sched-dispensed'] = {
+      'patientUid': 'patient-a',
+      'deviceId': 'SD-0124',
+      'medicationName': 'Med Dispensed',
+      'dosage': '20 mg',
+      'compCode': 'C2',
+      'frequency': 'Daily',
+      'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime(2026, 10, 1, 10, 0)),
+    };
+    docs['schedules/sched-missed'] = {
+      'patientUid': 'patient-a',
+      'deviceId': 'SD-0124',
+      'medicationName': 'Med Missed',
+      'dosage': '30 mg',
+      'compCode': 'C7',
+      'frequency': 'Daily',
+      'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime(2026, 10, 1, 13, 0)),
+    };
+    docs['schedules/sched-upcoming'] = {
+      'patientUid': 'patient-a',
+      'deviceId': 'SD-0124',
+      'medicationName': 'Med Upcoming',
+      'dosage': '40 mg',
+      'compCode': 'C8',
+      'frequency': 'Daily',
+      'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime(2026, 10, 1, 18, 0)),
+    };
+    docs['dispensingLogs/log-taken'] = {
+      'patientUid': 'patient-a',
+      'deviceId': 'SD-0124',
+      'medicationName': 'Med Taken',
+      'status': 'taken',
+      'patientConfirmedBy': 'patient-a',
+      'eventTimeKnown': true,
+      'timestamp': Timestamp.fromDate(DateTime(2026, 10, 25, 8, 2)),
+    };
+    docs['dispensingLogs/log-dispensed'] = {
+      'patientUid': 'patient-a',
+      'deviceId': 'SD-0124',
+      'medicationName': 'Med Dispensed',
+      'status': 'dispensed',
+      'irVerified': true,
+      'eventTimeKnown': true,
+      'timestamp': Timestamp.fromDate(DateTime(2026, 10, 25, 10, 1)),
+    };
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(
+        _medicationScreen(db, section: 'schedule', now: () => fixedNow));
+    await settleData(tester);
+    expect(find.text('Taken'), findsOneWidget);
+    expect(find.text('Dispensed'), findsOneWidget);
+    expect(find.text('Missed'), findsOneWidget);
+    expect(find.text('Upcoming'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();
   });
