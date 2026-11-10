@@ -1,0 +1,323 @@
+{
+  "session": "20261017T111906Z_d9a63366",
+  "review_complete": true,
+  "width": 1280,
+  "height": 720,
+  "images": [
+    {
+      "file": "0001.jpg",
+      "status": "accepted",
+      "box": [
+        603,
+        340,
+        631,
+        366
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0002.jpg",
+      "status": "accepted",
+      "box": [
+        574,
+        358,
+        596,
+        377
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0003.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0004.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0005.jpg",
+      "status": "accepted",
+      "box": [
+        674,
+        342,
+        707,
+        375
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0006.jpg",
+      "status": "accepted",
+      "box": [
+        693,
+        357,
+        727,
+        388
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0007.jpg",
+      "status": "accepted",
+      "box": [
+        705,
+        357,
+        739,
+        387
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0008.jpg",
+      "status": "accepted",
+      "box": [
+        700,
+        336,
+        732,
+        365
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0009.jpg",
+      "status": "accepted",
+      "box": [
+        670,
+        361,
+        704,
+        392
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0010.jpg",
+      "status": "accepted",
+      "box": [
+        617,
+        360,
+        651,
+        391
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0011.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0012.jpg",
+      "status": "accepted",
+      "box": [
+        519,
+        344,
+        554,
+        367
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0013.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0014.jpg",
+      "status": "accepted",
+      "box": [
+        440,
+        320,
+        472,
+        352
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0015.jpg",
+      "status": "accepted",
+      "box": [
+        643,
+        354,
+        671,
+        382
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0016.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0017.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0018.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0019.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0020.jpg",
+      "status": "accepted",
+      "box": [
+        624,
+        397,
+        651,
+        422
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0021.jpg",
+      "status": "accepted",
+      "box": [
+        531,
+        444,
+        563,
+        470
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0022.jpg",
+      "status": "accepted",
+      "box": [
+        594,
+        386,
+        621,
+        412
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0023.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0024.jpg",
+      "status": "accepted",
+      "box": [
+        630,
+        455,
+        663,
+        486
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0025.jpg",
+      "status": "accepted",
+      "box": [
+        591,
+        420,
+        626,
+        450
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "soft but pill boundary visible"
+    },
+    {
+      "file": "0026.jpg",
+      "status": "negative",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Reviewed full frame: no visible pill"
+    },
+    {
+      "file": "0027.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "strict_red_color_proposal",
+      "reason": "Severe blur or pill mostly obscured"
+    },
+    {
+      "file": "0028.jpg",
+      "status": "accepted",
+      "box": [
+        570,
+        375,
+        602,
+        401
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "sharper"
+    },
+    {
+      "file": "0029.jpg",
+      "status": "accepted",
+      "box": [
+        527,
+        391,
+        563,
+        422
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "sharper"
+    },
+    {
+      "file": "0030.jpg",
+      "status": "accepted",
+      "box": [
+        582,
+        397,
+        616,
+        426
+      ],
+      "method": "strict_red_color_proposal",
+      "quality": "sharper"
+    }
+  ],
+  "accepted_count": 20,
+  "positive_count": 19,
+  "negative_count": 1,
+  "excluded_count": 10,
+  "class_names": {
+    "0": "pill"
+  },
+  "split_group": "20261017T111906Z_d9a63366",
+  "note": "Most positive views are soft. The pill silhouette remains visible in accepted images; do not treat this as a sharp-image benchmark. Originals retained. Full frames and guide crops share the same capture and must stay together in any split. ",
+  "training_run": "runs/detect/hand_pills_round2_v1"
+}

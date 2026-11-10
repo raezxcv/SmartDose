@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function patientReader(uid) {
+      return request.auth != null && (request.auth.uid == uid ||
+        (firestore.exists(/databases/(default)/documents/patientHardwareAccess/$(uid)) &&
+         request.auth.uid in firestore.get(/databases/(default)/documents/patientHardwareAccess/$(uid)).data.caregiverUids));
+    }
+    match /dispense_captures/{patientUid}/{deviceId}/{photo} {
+      allow read: if patientReader(patientUid);
+      allow write: if false; // The Pi uploads through its server service account.
+    }
+    match /avatars/{file} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && file == request.auth.uid + '.jpg'
+        && (request.resource == null || (request.resource.size < 5 * 1024 * 1024
+          && request.resource.contentType.matches('image/.*')));
+    }
+  }
+}

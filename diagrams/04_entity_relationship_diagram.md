@@ -23,7 +23,7 @@ erDiagram
         string uid PK "Unique User Identifier"
         string email "User Email Address"
         string name "Full Name"
-        string role "Role: patient | caregiver | admin"
+        string role "Role: patient | caregiver"
         string phone "Phone Number"
         string deviceId FK "Assigned Hardware Device ID (e.g. SD-0119)"
         string photoUrl "Profile Image URI / Base64"

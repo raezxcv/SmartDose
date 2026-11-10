@@ -1,10 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:http/http.dart' as http;
+import 'package:smartdose/services/hardware_service.dart';
+import 'package:smartdose/services/emergency_follow_up_service.dart';
+import 'package:smartdose/shared/widgets/emergency_compartment_dialog.dart';
+import 'package:smartdose/services/compartment_paths.dart';
+import 'package:smartdose/services/medication_schedule.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'meds_tab.dart';
@@ -17,6 +20,71 @@ import '../../pairing/screens/linked_account_screen.dart';
 import '../../pairing/screens/emergency_contacts_screen.dart';
 import 'package:smartdose/shared/widgets/app_avatar.dart';
 
+// Firestore query snapshots are broadcast and do not replay their first value to
+// dashboard sections that mount later. Keep one subscription and replay its
+// latest result to every section, including errors and a bounded initial load.
+class _RetainedDashboardStream<T> {
+  final Set<MultiStreamController<T>> _listeners = {};
+  late final StreamSubscription<T> _subscription;
+  late final Timer _timer;
+  T? _latest;
+  Object? _error;
+  bool _hasValue = false;
+  bool _disposed = false;
+  late final Stream<T> stream = Stream<T>.multi((sink) {
+    if (_disposed) {
+      sink.close();
+      return;
+    }
+    _listeners.add(sink);
+    if (_error != null) {
+      sink.addError(_error!);
+    } else if (_hasValue) {
+      sink.add(_latest as T);
+    }
+    sink.onCancel = () => _listeners.remove(sink);
+  });
+
+  _RetainedDashboardStream(Stream<T> source, Duration timeout) {
+    _timer =
+        Timer(timeout, () => _fail(TimeoutException('Data load timed out.')));
+    _subscription = source.listen(
+        (value) {
+          if (_disposed) return;
+          _timer.cancel();
+          _latest = value;
+          _hasValue = true;
+          _error = null;
+          for (final sink in _listeners.toList()) {
+            sink.add(value);
+          }
+        },
+        onError: (Object error) => _fail(error),
+        onDone: () {
+          if (!_disposed) _fail(StateError('Data connection closed.'));
+        });
+  }
+
+  void _fail(Object error) {
+    if (_disposed) return;
+    _timer.cancel();
+    _error = error;
+    _hasValue = false;
+    for (final sink in _listeners.toList()) {
+      sink.addError(error);
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _timer.cancel();
+    unawaited(_subscription.cancel());
+    for (final sink in _listeners.toList()) {
+      sink.close();
+    }
+    _listeners.clear();
+  }
+}
 
 class CaregiverHomeScreen extends StatefulWidget {
   final String userName;
@@ -39,6 +107,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
   StreamSubscription? _userSub;
   StreamSubscription? _unreadSub;
   StreamSubscription? _patientSub;
+  Timer? _patientLoadTimer;
+  String? _patientConnectionError;
 
   Map<String, dynamic>? _linkedPatient;
   String? _linkedPatientUid;
@@ -58,18 +128,34 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
     _userSub?.cancel();
     _unreadSub?.cancel();
     _patientSub?.cancel();
+    _patientLoadTimer?.cancel();
     super.dispose();
   }
 
   void _listenToLinkedPatient() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
-
-    _patientSub = PairingService()
-        .getConnectedPatientsStream(user.uid)
-        .listen((patients) {
+    _patientSub?.cancel();
+    _patientLoadTimer?.cancel();
+    _patientConnectionError = null;
+    void fail() {
       if (!mounted) return;
+      _patientLoadTimer?.cancel();
       setState(() {
+        _linkedPatient = null;
+        _linkedPatientUid = null;
+        _patientConnectionError = 'Could not load your patient connection.';
+      });
+    }
+
+    _patientLoadTimer = Timer(const Duration(seconds: 12), fail);
+
+    _patientSub = PairingService().getConnectedPatientsStream(user.uid).listen(
+        (patients) {
+      if (!mounted) return;
+      _patientLoadTimer?.cancel();
+      setState(() {
+        _patientConnectionError = null;
         if (patients.isNotEmpty) {
           _linkedPatient = patients.first;
           _linkedPatientUid = patients.first['patientUid'] as String?;
@@ -78,7 +164,7 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
           _linkedPatientUid = null;
         }
       });
-    });
+    }, onError: (Object error) => fail());
   }
 
   void _listenToRealtimeUserData() {
@@ -92,6 +178,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
       if (doc.exists && doc.data() != null && mounted) {
         setState(() => _userFirestoreData = doc.data());
       }
+    }, onError: (Object error) {
+      if (mounted) setState(() => _userFirestoreData = null);
     });
   }
 
@@ -108,6 +196,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
       if (mounted) {
         setState(() => _unreadAlertsCount = snapshot.docs.length);
       }
+    }, onError: (Object error) {
+      if (mounted) setState(() => _unreadAlertsCount = 0);
     });
   }
 
@@ -122,9 +212,12 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
 
   String get _userInitials {
     final name = _displayName.trim();
-    final parts = name.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts =
+        name.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    if (parts.isNotEmpty && parts[0].isNotEmpty) return parts[0][0].toUpperCase();
+    if (parts.isNotEmpty && parts[0].isNotEmpty) {
+      return parts[0][0].toUpperCase();
+    }
     return 'CG';
   }
 
@@ -186,13 +279,15 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
         } else {
           final now = DateTime.now();
           if (_lastBackPressTime == null ||
-              now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
+              now.difference(_lastBackPressTime!) >
+                  const Duration(seconds: 2)) {
             _lastBackPressTime = now;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: const Row(
                   children: [
-                    Icon(Icons.touch_app_rounded, color: Colors.white, size: 18),
+                    Icon(Icons.touch_app_rounded,
+                        color: Colors.white, size: 18),
                     SizedBox(width: 8),
                     Text('Press back again to exit'),
                   ],
@@ -201,7 +296,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
                 duration: const Duration(seconds: 2),
                 behavior: SnackBarBehavior.floating,
                 margin: const EdgeInsets.only(bottom: 80, left: 40, right: 40),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)),
               ),
             );
           } else {
@@ -221,6 +317,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
                 caregiverInitials: _userInitials,
                 linkedPatient: _linkedPatient,
                 patientUid: _linkedPatientUid,
+                connectionError: _patientConnectionError,
+                onRetryConnection: () => setState(_listenToLinkedPatient),
                 unreadCount: _unreadAlertsCount,
                 onGoToPatient: () => _switchTab(1, section: 'schedule'),
                 onGoToInventory: () => _switchTab(1, section: 'inventory'),
@@ -230,7 +328,6 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => PatientAlertsTab(
-                      patientUid: _linkedPatientUid,
                       onMarkAllRead: _markAllNotificationsRead,
                     ),
                   ),
@@ -259,7 +356,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
                 fallbackName: _displayName,
                 onSignOut: widget.onSignOut,
                 patientUid: _linkedPatientUid,
-                onNavigateToInventory: () => _switchTab(1, section: 'inventory'),
+                onNavigateToInventory: () =>
+                    _switchTab(1, section: 'inventory'),
               ),
             ],
           ),
@@ -345,7 +443,8 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
+                color:
+                    isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
                 shape: BoxShape.circle,
               ),
               child: const Icon(LucideIcons.userX, color: emerald, size: 38),
@@ -353,28 +452,38 @@ class _CaregiverHomeScreenState extends State<CaregiverHomeScreen> {
             const SizedBox(height: 20),
             Text(
               'No Linked Patient',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: primaryTextColor),
+              style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: primaryTextColor),
             ),
             const SizedBox(height: 10),
             Text(
               'Connect with your patient by scanning their QR code to access their medication schedule, dispenser status, and activity logs.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: secondaryTextColor, height: 1.45),
+              style: TextStyle(
+                  fontSize: 14, color: secondaryTextColor, height: 1.45),
             ),
             const SizedBox(height: 28),
             ElevatedButton.icon(
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ConnectPatientScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const ConnectPatientScreen()),
                 );
               },
-              icon: const Icon(LucideIcons.scanLine, color: Colors.white, size: 18),
-              label: const Text('Connect to Patient', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+              icon: const Icon(LucideIcons.scanLine,
+                  color: Colors.white, size: 18),
+              label: const Text('Connect to Patient',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.white)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: emerald,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)),
               ),
             ),
           ],
@@ -399,6 +508,11 @@ class CaregiverHomeTab extends StatefulWidget {
   final VoidCallback onGoToHistory;
   final VoidCallback onGoToProfile;
   final VoidCallback onGoToAlerts;
+  final FirebaseFirestore? firestore;
+  final Duration loadTimeout;
+  final DateTime Function()? clock;
+  final String? connectionError;
+  final VoidCallback? onRetryConnection;
 
   const CaregiverHomeTab({
     super.key,
@@ -412,6 +526,11 @@ class CaregiverHomeTab extends StatefulWidget {
     required this.onGoToHistory,
     required this.onGoToProfile,
     required this.onGoToAlerts,
+    this.firestore,
+    this.loadTimeout = const Duration(seconds: 12),
+    this.clock,
+    this.connectionError,
+    this.onRetryConnection,
   });
 
   @override
@@ -426,194 +545,183 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
 
   String? _deviceId;
   StreamSubscription? _userSub;
+  final List<_RetainedDashboardStream<dynamic>> _liveValues = [];
+  final List<_RetainedDashboardStream<dynamic>> _deviceValues = [];
+  int _scopeGeneration = 0;
+  bool _dispatchingEmergency = false;
+
+  FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  DateTime get _now => widget.clock?.call() ?? DateTime.now();
+
+  bool _isKnownEventOnDay(Map<String, dynamic> data, DateTime day) {
+    if (data['eventTimeKnown'] == false) return false;
+    final timestamp = data['timestamp'];
+    if (timestamp is! Timestamp) return false;
+    final start = DateTime(day.year, day.month, day.day);
+    final event = timestamp.toDate();
+    return !event.isBefore(start) &&
+        event.isBefore(start.add(const Duration(days: 1)));
+  }
+
+  Stream<T> _retain<T>(Stream<T> source, {bool deviceScoped = false}) {
+    final value = _RetainedDashboardStream<T>(source, widget.loadTimeout);
+    (deviceScoped ? _deviceValues : _liveValues).add(value);
+    return value.stream;
+  }
+
+  Widget _dataState(AsyncSnapshot<dynamic> snapshot, String label) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: snapshot.hasError
+          ? Column(children: [
+              Text(
+                  'Could not load $label. Check your connection and patient access.'),
+              TextButton(
+                  onPressed: () => setState(_initStreams),
+                  child: const Text('Retry')),
+            ])
+          : const Center(child: CircularProgressIndicator()),
+    );
+  }
+
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _currentCompartments(
+      QuerySnapshot<Map<String, dynamic>>? snapshot) {
+    final bySlot = <int, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final doc
+        in snapshot?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+      final data = doc.data();
+      if (data['patientUid'] != widget.patientUid ||
+          data['deviceId'] != _deviceId) {
+        continue;
+      }
+      final slot = (data['compartmentNumber'] as num?)?.toInt();
+      if (slot == null || slot < 1 || slot > 10) continue;
+      if (!bySlot.containsKey(slot) ||
+          doc.id == compartmentDocumentId(_deviceId!, slot)) {
+        bySlot[slot] = doc;
+      }
+    }
+    return bySlot.values.toList();
+  }
+
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _todaySchedules(
+      QuerySnapshot<Map<String, dynamic>>? snapshot) {
+    final docs =
+        (snapshot?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[])
+            .where((doc) =>
+                doc.data()['patientUid'] == widget.patientUid &&
+                doc.data()['deviceId'] == _deviceId &&
+                scheduledDoseForDay(doc.data(), _now) != null)
+            .toList();
+    docs.sort((a, b) => scheduledDoseForDay(a.data(), _now)!
+        .compareTo(scheduledDoseForDay(b.data(), _now)!));
+    return docs;
+  }
 
   Future<void> _onCaregiverEmergencyDispense() async {
     final uid = widget.patientUid;
-    if (uid == null) return;
+    if (uid == null || _dispatchingEmergency) return;
     final patientName = widget.linkedPatient?['patientName'] ?? 'your patient';
 
-    final theme = Theme.of(context);
-    final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
-    final primaryTextColor = theme.colorScheme.onSurface;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: cardBgColor,
-        contentPadding: const EdgeInsets.all(24),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.emergency_rounded, color: Color(0xFFEF4444), size: 28),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Emergency Dispense',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: primaryTextColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Trigger an immediate emergency medication dispense on $patientName\'s SmartDose dispenser? This will alert all emergency contacts and log the incident.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: primaryTextColor.withValues(alpha: 0.65),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                    ),
-                    child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                    ),
-                    child: const Text('Dispense', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed != true) return;
-
+    final deviceId = _deviceId;
+    if (deviceId == null || deviceId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Connect the patient?s SmartDose dispenser first.')),
+      );
+      return;
+    }
+    final selection = await showEmergencyCompartmentDialog(context,
+        firestore: _db,
+        patientUid: uid,
+        deviceId: deviceId,
+        timeout: widget.loadTimeout);
+    if (selection == null ||
+        !mounted ||
+        _dispatchingEmergency ||
+        widget.patientUid != uid ||
+        _deviceId != deviceId) {
+      return;
+    }
     final caregiverUid = FirebaseAuth.instance.currentUser?.uid;
-
-    try {
-      if (_deviceId != null) {
-        try {
-          await FirebaseFirestore.instance.collection('devices').doc(_deviceId).update({
-            'status': 'dispensing',
-            'emergencyDispense': true,
-            'emergencyRequestedAt': FieldValue.serverTimestamp(),
-            'emergencyRequestedBy': caregiverUid,
-          });
-        } catch (_) {}
-      }
-
-      // Hardware trigger via RTDB
-      try {
-        final url = Uri.parse(
-            'https://smart-pill-dispenser-baa02-default-rtdb.firebaseio.com/hardware/emergency_trigger.json');
-        final resp = await http.put(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: 'true',
-        ).timeout(const Duration(seconds: 8));
-        debugPrint('[Emergency/Caregiver] RTDB PUT status: ${resp.statusCode}');
-      } catch (e) {
-        debugPrint('[Emergency/Caregiver] RTDB trigger warning: $e');
-      }
-
-      // Queue SMS alerts to contacts
-      try {
-        final contactsSnap = await FirebaseFirestore.instance
-            .collection('contacts')
-            .where('patientUid', isEqualTo: uid)
-            .get();
-        for (final doc in contactsSnap.docs) {
-          final phone = doc.data()['phone'] as String? ?? '';
-          final name = doc.data()['name'] as String? ?? 'Contact';
-          if (phone.isNotEmpty) {
-            await FirebaseFirestore.instance.collection('sms_queue').add({
-              'patientUid': uid,
-              'patientName': patientName,
-              'to': phone,
-              'contactName': name,
-              'message': 'EMERGENCY ALERT: Caregiver ${widget.caregiverName} initiated emergency dispensing for $patientName. — SmartDose',
-              'status': 'pending',
-              'triggeredBy': 'caregiver_emergency',
-              'createdAt': FieldValue.serverTimestamp(),
-            });
-          }
+    final caregiverName = widget.caregiverName;
+    setState(() => _dispatchingEmergency = true);
+    String? requestId;
+    final followUp = EmergencyFollowUpService(
+      firestore: _db,
+      timeout: widget.loadTimeout,
+      onError: (_) {
+        if (mounted && widget.patientUid == uid && _deviceId == deviceId) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Some dispenser history or alert updates could not be saved. Check your connection.'),
+          ));
         }
-      } catch (_) {}
-
-      // Add emergency request record
-      await FirebaseFirestore.instance.collection('emergencyRequests').add({
-        'patientId': uid,
-        'patientUid': uid,
-        'initiatedBy': 'caregiver',
-        'caregiverUid': caregiverUid,
-        'caregiverName': widget.caregiverName,
-        'status': 'dispensed',
-        'requestedAt': FieldValue.serverTimestamp(),
-      });
-
-      // Add to dispensingLogs
-      await FirebaseFirestore.instance.collection('dispensingLogs').add({
-        'patientUid': uid,
-        'patientId': uid,
-        'deviceId': _deviceId ?? '',
-        'medicationName': 'Emergency Dose',
-        'type': 'emergency',
-        'status': 'dispensed',
-        'initiatedBy': 'caregiver',
-        'timestamp': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      // Patient in-app notification
-      await FirebaseFirestore.instance
-          .collection('notifications')
-          .doc(uid)
-          .collection('items')
-          .add({
-        'title': 'Emergency dose triggered by Caregiver',
-        'body': '${widget.caregiverName} initiated an emergency dispense on your SmartDose dispenser.',
-        'type': 'emergency',
-        'isRead': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      if (mounted) {
+      },
+    );
+    try {
+      await verifyEmergencyCompartment(
+          firestore: _db,
+          patientUid: uid,
+          deviceId: deviceId,
+          selection: selection,
+          timeout: widget.loadTimeout);
+      if (!mounted || widget.patientUid != uid || _deviceId != deviceId) return;
+      final result = await HardwareService.instance.sendCommand(
+        deviceId: deviceId,
+        expectedPatientUid: uid,
+        type: 'emergency',
+        slot: selection.slot,
+        quantity: 1,
+        beforeSend: (commandId) async {
+          requestId = commandId;
+          await _db.collection('emergencyRequests').doc(commandId).set({
+            'commandId': commandId,
+            'patientId': uid,
+            'patientUid': uid,
+            'deviceId': deviceId,
+            'slot': selection.slot,
+            'medicationName': selection.medicationName,
+            'dosage': selection.dosage,
+            'initiatedBy': 'caregiver',
+            'caregiverUid': caregiverUid,
+            'caregiverName': caregiverName,
+            'status': 'requested',
+            'requestedAt': FieldValue.serverTimestamp(),
+          }).timeout(widget.loadTimeout);
+        },
+      );
+      followUp.confirmed(
+        commandId: result.id,
+        patientUid: uid,
+        patientName: patientName,
+        deviceId: deviceId,
+        caregiverName: caregiverName,
+      );
+      if (mounted && widget.patientUid == uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Emergency dispensing signal transmitted to hardware dispenser!'),
+            content: Text('ESP32 confirmed the emergency dose dispense.'),
             backgroundColor: Color(0xFF00A36C),
           ),
         );
       }
-    } catch (e) {
-      if (mounted) {
+    } catch (error) {
+      if (requestId != null) {
+        final unknown =
+            error is HardwareCommandException && error.outcomeUnknown;
+        followUp.recordOutcome(requestId!, unknown ? 'unknown' : 'failed');
+      }
+      if (mounted && widget.patientUid == uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error triggering emergency dispense: $e'),
+            content: Text('Emergency dispense: $error'),
             backgroundColor: const Color(0xFFEF4444),
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _dispatchingEmergency = false);
     }
   }
 
@@ -633,11 +741,32 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
 
   @override
   void dispose() {
+    _scopeGeneration++;
     _userSub?.cancel();
+    for (final value in _liveValues) {
+      value.dispose();
+    }
+    for (final value in _deviceValues) {
+      value.dispose();
+    }
     super.dispose();
   }
 
   void _initStreams() {
+    final generation = ++_scopeGeneration;
+    _userSub?.cancel();
+    for (final value in _liveValues) {
+      value.dispose();
+    }
+    _liveValues.clear();
+    for (final value in _deviceValues) {
+      value.dispose();
+    }
+    _deviceValues.clear();
+    _deviceId = null;
+    _schedulesStream = null;
+    _todayLogsStream = null;
+    _compartmentsStream = null;
     final uid = widget.patientUid;
     if (uid == null || uid.isEmpty) {
       _schedulesStream = null;
@@ -647,33 +776,68 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
       return;
     }
 
-    _schedulesStream = FirebaseFirestore.instance
-        .collection('schedules')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-
-    _todayLogsStream = FirebaseFirestore.instance
-        .collection('dispensingLogs')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-
-    _compartmentsStream = FirebaseFirestore.instance
-        .collection('compartments')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-
     _patientUserDocStream =
-        FirebaseFirestore.instance.collection('users').doc(uid).snapshots();
+        _retain(_db.collection('users').doc(uid).snapshots());
 
     _userSub?.cancel();
     _userSub = _patientUserDocStream?.listen((doc) {
-      if (doc.exists && doc.data() != null && mounted) {
-        final dId = doc.data()?['deviceId'] as String?;
-        if (dId != null && dId != _deviceId) {
-          setState(() {
-            _deviceId = dId;
-          });
+      if (!mounted ||
+          widget.patientUid != uid ||
+          generation != _scopeGeneration) {
+        return;
+      }
+      final deviceId = doc.data()?['deviceId'] as String?;
+      final resolved =
+          deviceId?.trim().isNotEmpty == true ? deviceId!.trim() : null;
+      if (resolved == _deviceId) return;
+      setState(() {
+        for (final value in _deviceValues) {
+          value.dispose();
         }
+        _deviceValues.clear();
+        _deviceId = resolved;
+        _schedulesStream = resolved == null
+            ? null
+            : _retain(
+                _db
+                    .collection('schedules')
+                    .where('patientUid', isEqualTo: uid)
+                    .where('deviceId', isEqualTo: resolved)
+                    .snapshots(),
+                deviceScoped: true);
+        _todayLogsStream = resolved == null
+            ? null
+            : _retain(
+                _db
+                    .collection('dispensingLogs')
+                    .where('patientUid', isEqualTo: uid)
+                    .where('deviceId', isEqualTo: resolved)
+                    .snapshots(),
+                deviceScoped: true);
+        _compartmentsStream = resolved == null
+            ? null
+            : _retain(
+                _db
+                    .collection('compartments')
+                    .where('patientUid', isEqualTo: uid)
+                    .where('deviceId', isEqualTo: resolved)
+                    .snapshots(),
+                deviceScoped: true);
+      });
+    }, onError: (Object error) {
+      if (mounted &&
+          widget.patientUid == uid &&
+          generation == _scopeGeneration) {
+        setState(() {
+          _deviceId = null;
+          _schedulesStream = null;
+          _todayLogsStream = null;
+          _compartmentsStream = null;
+          for (final value in _deviceValues) {
+            value.dispose();
+          }
+          _deviceValues.clear();
+        });
       }
     });
   }
@@ -684,8 +848,6 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
   }
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -702,38 +864,59 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── Caregiver Header ──────────────────────────────────────────────
-          _buildCaregiverHeader(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+          _buildCaregiverHeader(
+              theme, isDark, primaryTextColor, secondaryTextColor, emerald),
           const SizedBox(height: 20),
+
+          if (widget.connectionError != null) ...[
+            Text(widget.connectionError!),
+            TextButton(
+                onPressed: widget.onRetryConnection,
+                child: const Text('Retry connection')),
+          ],
 
           // If no linked patient -> Empty state card with action
           if (widget.patientUid == null) ...[
-            _buildEmptyPatientCard(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+            _buildEmptyPatientCard(
+                theme, isDark, primaryTextColor, secondaryTextColor, emerald),
             const SizedBox(height: 24),
-            _buildCaregiverGuidanceCard(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+            _buildCaregiverGuidanceCard(
+                theme, isDark, primaryTextColor, secondaryTextColor, emerald),
           ] else ...[
             // ── Linked Patient Overview Card ─────────────────────────────────
-            _buildLinkedPatientCard(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+            _buildLinkedPatientCard(
+                theme, isDark, primaryTextColor, secondaryTextColor, emerald),
             const SizedBox(height: 20),
 
-            // ── Actionable Alerts & Attention Banner ─────────────────────────
-            _buildActionableAlertsBanner(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
-            const SizedBox(height: 20),
+            if (_deviceId == null)
+              const Text(
+                  'Connect your patient\'s dispenser to view current medication and inventory.')
+            else ...[
+              // ── Actionable Alerts & Attention Banner ─────────────────────────
+              _buildActionableAlertsBanner(
+                  theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+              const SizedBox(height: 20),
 
-            // ── Medication Monitoring & Adherence ────────────────────────────
-            _buildMedicationMonitoringSection(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
-            const SizedBox(height: 24),
+              // ── Medication Monitoring & Adherence ────────────────────────────
+              _buildMedicationMonitoringSection(
+                  theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+              const SizedBox(height: 24),
 
-            // ── Dispenser Pill Inventory Overview ────────────────────────────
-            _buildInventoryOverviewSection(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
-            const SizedBox(height: 24),
+              // ── Dispenser Pill Inventory Overview ────────────────────────────
+              _buildInventoryOverviewSection(
+                  theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+              const SizedBox(height: 24),
 
-            // ── Caregiver Quick Actions ──────────────────────────────────────
-            _buildCaregiverQuickActions(theme, isDark, primaryTextColor, emerald),
-            const SizedBox(height: 24),
+              // ── Caregiver Quick Actions ──────────────────────────────────────
+              _buildCaregiverQuickActions(
+                  theme, isDark, primaryTextColor, emerald),
+              const SizedBox(height: 24),
 
-            // ── Patient Recent Medication Activity ───────────────────────────
-            _buildRecentActivitySection(theme, isDark, primaryTextColor, secondaryTextColor, emerald),
-            const SizedBox(height: 16),
+              // ── Patient Recent Medication Activity ───────────────────────────
+              _buildRecentActivitySection(
+                  theme, isDark, primaryTextColor, secondaryTextColor, emerald),
+              const SizedBox(height: 16),
+            ],
           ],
         ],
       ),
@@ -766,9 +949,12 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                 const SizedBox(width: 8),
                 // Clear but subtle Role Indicator Badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
+                    color: isDark
+                        ? const Color(0xFF1E2D25)
+                        : const Color(0xFFE8F8F0),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: emerald.withValues(alpha: 0.3)),
                   ),
@@ -809,7 +995,8 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                      color:
+                          Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
                       blurRadius: 10,
                     ),
                   ],
@@ -880,7 +1067,8 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               color: Colors.white.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
-            child: const Icon(LucideIcons.scanLine, color: Colors.white, size: 32),
+            child:
+                const Icon(LucideIcons.scanLine, color: Colors.white, size: 32),
           ),
           const SizedBox(height: 14),
           Container(
@@ -891,13 +1079,17 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
             ),
             child: const Text(
               'Not Connected',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white),
             ),
           ),
           const SizedBox(height: 10),
           const Text(
             'No Patient Linked Yet',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+            style: TextStyle(
+                fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
           ),
           const SizedBox(height: 8),
           const Text(
@@ -913,19 +1105,25 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ConnectPatientScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const ConnectPatientScreen()),
                 );
               },
-              icon: const Icon(LucideIcons.scanLine, color: Color(0xFF00A36C), size: 18),
+              icon: const Icon(LucideIcons.scanLine,
+                  color: Color(0xFF00A36C), size: 18),
               label: const Text(
                 'Scan a Patient',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF00A36C)),
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF00A36C)),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: emerald,
                 elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(26)),
               ),
             ),
           ),
@@ -970,7 +1168,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                   'Pairing connects a patient and caregiver so they can access the appropriate medication information and features based on their roles.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF047857),
+                    color: isDark
+                        ? const Color(0xFFA7F3D0)
+                        : const Color(0xFF047857),
                     height: 1.35,
                   ),
                 ),
@@ -992,208 +1192,236 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _patientUserDocStream,
       builder: (context, userSnap) {
+        if (userSnap.hasError || !userSnap.hasData) {
+          return _dataState(userSnap, 'patient details');
+        }
         final userData = userSnap.data?.data();
-        final patientName = userData?['displayName'] ?? userData?['name'] ?? widget.linkedPatient?['patientName'] ?? 'Linked Patient';
-        final patientEmail = userData?['email'] ?? widget.linkedPatient?['patientEmail'] ?? '';
-        final photoUrl = userData?['photoUrl'] as String? ?? widget.linkedPatient?['photoUrl'] as String?;
+        final patientName = userData?['displayName'] ??
+            userData?['name'] ??
+            widget.linkedPatient?['patientName'] ??
+            'Linked Patient';
+        final patientEmail =
+            userData?['email'] ?? widget.linkedPatient?['patientEmail'] ?? '';
+        final photoUrl = userData?['photoUrl'] as String? ??
+            widget.linkedPatient?['photoUrl'] as String?;
 
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _schedulesStream,
           builder: (context, schedSnap) {
-                final schedDocs = schedSnap.data?.docs ?? [];
-                final now = DateTime.now();
+            if (_schedulesStream != null &&
+                (schedSnap.hasError || !schedSnap.hasData)) {
+              return _dataState(schedSnap, 'medication schedules');
+            }
+            final schedDocs = _todaySchedules(schedSnap.data);
+            final now = _now;
 
-                Map<String, dynamic>? nextDose;
-                DateTime? nextDoseTime;
-                for (final doc in schedDocs) {
-                  final data = doc.data();
-                  final ts = data['scheduledTime'] as Timestamp?;
-                  if (ts != null) {
-                    final t = ts.toDate();
-                    final todayTime = DateTime(now.year, now.month, now.day, t.hour, t.minute);
-                    if (todayTime.isAfter(now)) {
-                      if (nextDoseTime == null || todayTime.isBefore(nextDoseTime)) {
-                        nextDose = data;
-                        nextDoseTime = todayTime;
-                      }
-                    }
+            Map<String, dynamic>? nextDose;
+            DateTime? nextDoseTime;
+            for (final doc in schedDocs) {
+              final data = doc.data();
+              final todayTime = scheduledDoseForDay(data, now);
+              if (todayTime != null) {
+                if (todayTime.isAfter(now)) {
+                  if (nextDoseTime == null ||
+                      todayTime.isBefore(nextDoseTime)) {
+                    nextDose = data;
+                    nextDoseTime = todayTime;
                   }
                 }
+              }
+            }
 
-                String? nextDoseFormatted;
-                if (nextDoseTime != null) {
-                  nextDoseFormatted = DateFormat('hh:mm a').format(nextDoseTime);
-                }
+            String? nextDoseFormatted;
+            if (nextDoseTime != null) {
+              nextDoseFormatted = DateFormat('hh:mm a').format(nextDoseTime);
+            }
 
-                return Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: emerald,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                        color: emerald.withValues(alpha: 0.32),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
+            return Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: emerald,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                    color: emerald.withValues(alpha: 0.32),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'LINKED PATIENT',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.25),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Text(
-                              'Connected',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          AppAvatar(
-                            name: patientName,
-                            photoUrl: photoUrl,
-                            size: 52,
-                            showGradientBorder: true,
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  patientName,
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                if (nextDose != null)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.18),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(LucideIcons.pill, size: 13, color: Colors.white),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            '${nextDose['medicationName'] ?? 'Next Dose'} (${nextDose['dosage'] ?? ''}) · ${nextDoseFormatted ?? ''}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.white,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                else if (patientEmail.isNotEmpty)
-                                  Text(
-                                    patientEmail,
-                                    style: const TextStyle(fontSize: 13, color: Colors.white70),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(LucideIcons.userCog, color: Colors.white, size: 20),
-                            tooltip: 'Manage Pairing',
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => const LinkedAccountScreen(isCaregiver: true)),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      // Capsule button "Manage Patient"
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: emerald,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                          ),
-                          onPressed: widget.onGoToPatient,
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Manage Patient',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                              ),
-                              SizedBox(width: 6),
-                              Icon(Icons.arrow_forward_rounded, size: 18),
-                            ],
-                          ),
+                      const Text(
+                        'LINKED PATIENT',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.1,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      // Outlined Emergency Dispense button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white70, width: 1.8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                          ),
-                          onPressed: _onCaregiverEmergencyDispense,
-                          icon: const Icon(Icons.emergency_rounded, size: 20, color: Colors.white),
-                          label: const Text(
-                            'Emergency Dispense',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text(
+                          'Connected',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
                     ],
                   ),
-                );
-              },
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      AppAvatar(
+                        name: patientName,
+                        photoUrl: photoUrl,
+                        size: 52,
+                        showGradientBorder: true,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              patientName,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            if (nextDose != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(LucideIcons.pill,
+                                        size: 13, color: Colors.white),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        '${nextDose['medicationName'] ?? 'Next Dose'} (${nextDose['dosage'] ?? ''}) · ${nextDoseFormatted ?? ''}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (patientEmail.isNotEmpty)
+                              Text(
+                                patientEmail,
+                                style: const TextStyle(
+                                    fontSize: 13, color: Colors.white70),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(LucideIcons.userCog,
+                            color: Colors.white, size: 20),
+                        tooltip: 'Manage Pairing',
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const LinkedAccountScreen(
+                                    isCaregiver: true)),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  // Capsule button "Manage Patient"
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: emerald,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26)),
+                      ),
+                      onPressed: widget.onGoToPatient,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Manage Patient',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                          SizedBox(width: 6),
+                          Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Outlined Emergency Dispense button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side:
+                            const BorderSide(color: Colors.white70, width: 1.8),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26)),
+                      ),
+                      onPressed: _dispatchingEmergency
+                          ? null
+                          : _onCaregiverEmergencyDispense,
+                      icon: const Icon(Icons.emergency_rounded,
+                          size: 20, color: Colors.white),
+                      label: const Text(
+                        'Emergency Dispense',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         );
+      },
+    );
   }
 
   Widget _buildActionableAlertsBanner(
@@ -1203,25 +1431,35 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     Color secondaryTextColor,
     Color emerald,
   ) {
-    final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
+    final now = _now;
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _todayLogsStream,
       builder: (context, logsSnap) {
-        final logs = (logsSnap.data?.docs ?? []).where((d) {
-          final ts = d.data()['timestamp'] as Timestamp?;
-          if (ts == null) return false;
-          return ts.toDate().isAfter(todayStart);
-        }).toList();
+        if (logsSnap.hasError || !logsSnap.hasData) {
+          return _dataState(logsSnap, 'patient activity');
+        }
+        final logs = (logsSnap.data?.docs ?? [])
+            .where((doc) => _isKnownEventOnDay(doc.data(), now))
+            .toList();
 
-        final missedLogs = logs.where((d) => d.data()['status'] == 'missed').toList();
+        final missedLogs =
+            logs.where((d) => d.data()['status'] == 'missed').toList();
 
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _compartmentsStream,
           builder: (context, compSnap) {
-            final comps = compSnap.data?.docs ?? [];
-            final lowStockComps = comps.where((d) => (d.data()['stockCount'] as int? ?? 0) <= 3).toList();
+            if (compSnap.hasError || !compSnap.hasData) {
+              return _dataState(compSnap, 'pill inventory');
+            }
+            final comps = _currentCompartments(compSnap.data);
+            final lowStockComps = comps
+                .where((d) =>
+                    (d.data()['medicationName'] as String? ?? '')
+                        .trim()
+                        .isNotEmpty &&
+                    (d.data()['stockCount'] as int? ?? 0) <= 3)
+                .toList();
 
             final hasMissed = missedLogs.isNotEmpty;
             final hasLowStock = lowStockComps.isNotEmpty;
@@ -1232,7 +1470,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               return Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF451A1A) : const Color(0xFFFEF2F2),
+                  color: isDark
+                      ? const Color(0xFF451A1A)
+                      : const Color(0xFFFEF2F2),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(color: const Color(0xFFFCA5A5)),
                 ),
@@ -1241,8 +1481,10 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                     Container(
                       width: 40,
                       height: 40,
-                      decoration: const BoxDecoration(color: Color(0xFFFEE2E2), shape: BoxShape.circle),
-                      child: const Icon(LucideIcons.alertTriangle, color: Color(0xFFEF4444), size: 20),
+                      decoration: const BoxDecoration(
+                          color: Color(0xFFFEE2E2), shape: BoxShape.circle),
+                      child: const Icon(LucideIcons.alertTriangle,
+                          color: Color(0xFFEF4444), size: 20),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1251,12 +1493,18 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                         children: [
                           const Text(
                             'Action Required: Missed Dose',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFFDC2626)),
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: Color(0xFFDC2626)),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             'Patient missed $medName scheduled for today.',
-                            style: TextStyle(fontSize: 12, color: primaryTextColor.withValues(alpha: 0.75)),
+                            style: TextStyle(
+                                fontSize: 12,
+                                color:
+                                    primaryTextColor.withValues(alpha: 0.75)),
                           ),
                         ],
                       ),
@@ -1271,7 +1519,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               return Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7),
+                  color: isDark
+                      ? const Color(0xFF451A03)
+                      : const Color(0xFFFEF3C7),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(color: const Color(0xFFFDE68A)),
                 ),
@@ -1280,8 +1530,10 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                     Container(
                       width: 40,
                       height: 40,
-                      decoration: const BoxDecoration(color: Color(0xFFFEF3C7), shape: BoxShape.circle),
-                      child: const Icon(Icons.inventory_2_outlined, color: Color(0xFFD97706), size: 20),
+                      decoration: const BoxDecoration(
+                          color: Color(0xFFFEF3C7), shape: BoxShape.circle),
+                      child: const Icon(Icons.inventory_2_outlined,
+                          color: Color(0xFFD97706), size: 20),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1290,12 +1542,18 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                         children: [
                           Text(
                             'Refill Needed: $lowCount Low Compartment${lowCount > 1 ? 's' : ''}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFFB45309)),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: Color(0xFFB45309)),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             'Pills are running low in the SmartDose dispenser.',
-                            style: TextStyle(fontSize: 12, color: primaryTextColor.withValues(alpha: 0.75)),
+                            style: TextStyle(
+                                fontSize: 12,
+                                color:
+                                    primaryTextColor.withValues(alpha: 0.75)),
                           ),
                         ],
                       ),
@@ -1309,13 +1567,15 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
             return Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
+                color:
+                    isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: emerald.withValues(alpha: 0.25)),
               ),
               child: Row(
                 children: [
-                  const Icon(LucideIcons.checkCircle2, color: Color(0xFF10B981), size: 20),
+                  const Icon(LucideIcons.checkCircle2,
+                      color: Color(0xFF10B981), size: 20),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -1323,7 +1583,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
+                        color: isDark
+                            ? const Color(0xFFA7F3D0)
+                            : const Color(0xFF065F46),
                       ),
                     ),
                   ),
@@ -1344,23 +1606,23 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     Color emerald,
   ) {
     final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
-    final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
+    final now = _now;
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _schedulesStream,
       builder: (context, schedSnap) {
-        final schedDocs = schedSnap.data?.docs ?? [];
+        if (schedSnap.hasError || !schedSnap.hasData) {
+          return _dataState(schedSnap, 'medication schedules');
+        }
+        final schedDocs = _todaySchedules(schedSnap.data);
         final totalScheduled = schedDocs.length;
 
         // Upcoming dose
         Map<String, dynamic>? nextDose;
         for (final doc in schedDocs) {
           final data = doc.data();
-          final ts = data['scheduledTime'] as Timestamp?;
-          if (ts != null) {
-            final t = ts.toDate();
-            final todayTime = DateTime(now.year, now.month, now.day, t.hour, t.minute);
+          final todayTime = scheduledDoseForDay(data, now);
+          if (todayTime != null) {
             if (todayTime.isAfter(now)) {
               nextDose = data;
               break;
@@ -1371,16 +1633,25 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _todayLogsStream,
           builder: (context, logsSnap) {
-            final logs = (logsSnap.data?.docs ?? []).where((d) {
-              final ts = d.data()['timestamp'] as Timestamp?;
-              if (ts == null) return false;
-              return ts.toDate().isAfter(todayStart);
-            }).toList();
+            if (logsSnap.hasError || !logsSnap.hasData) {
+              return _dataState(logsSnap, 'patient activity');
+            }
+            final logs = (logsSnap.data?.docs ?? [])
+                .where((doc) => _isKnownEventOnDay(doc.data(), now))
+                .toList();
 
-            final taken = logs.where((d) => d.data()['status'] == 'taken').length;
-            final missed = logs.where((d) => d.data()['status'] == 'missed').length;
-            final progress = totalScheduled > 0 ? (taken / totalScheduled).clamp(0.0, 1.0) : 0.0;
-            final pct = totalScheduled > 0 ? '${(progress * 100).round()}%' : '—';
+            final taken = logs
+                .where((doc) =>
+                    doc.data()['status'] == 'taken' ||
+                    doc.data()['status'] == 'late')
+                .length;
+            final missed =
+                logs.where((d) => d.data()['status'] == 'missed').length;
+            final progress = totalScheduled > 0
+                ? (taken / totalScheduled).clamp(0.0, 1.0)
+                : 0.0;
+            final pct =
+                totalScheduled > 0 ? '${(progress * 100).round()}%' : '—';
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1390,13 +1661,19 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                   children: [
                     Text(
                       'Today\'s Adherence',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: primaryTextColor),
                     ),
                     GestureDetector(
                       onTap: widget.onGoToHistory,
                       child: Text(
                         'Detailed Logs',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: emerald),
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: emerald),
                       ),
                     ),
                   ],
@@ -1411,7 +1688,8 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                     borderRadius: BorderRadius.circular(28),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                        color: Colors.black
+                            .withValues(alpha: isDark ? 0.25 : 0.04),
                         blurRadius: 14,
                         offset: const Offset(0, 4),
                       ),
@@ -1431,8 +1709,11 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                               child: CircularProgressIndicator(
                                 value: progress,
                                 strokeWidth: 10,
-                                backgroundColor: isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5),
-                                valueColor: AlwaysStoppedAnimation<Color>(emerald),
+                                backgroundColor: isDark
+                                    ? const Color(0xFF064E3B)
+                                    : const Color(0xFFD1FAE5),
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(emerald),
                                 strokeCap: StrokeCap.round,
                               ),
                             ),
@@ -1441,11 +1722,15 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                               children: [
                                 Text(
                                   pct,
-                                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryTextColor),
+                                  style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryTextColor),
                                 ),
                                 Text(
                                   'Taken',
-                                  style: TextStyle(fontSize: 11, color: secondaryTextColor),
+                                  style: TextStyle(
+                                      fontSize: 11, color: secondaryTextColor),
                                 ),
                               ],
                             ),
@@ -1456,14 +1741,26 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                       Expanded(
                         child: Column(
                           children: [
-                            _buildProgressRow(const Color(0xFF10B981), 'Doses Taken', '$taken of $totalScheduled', primaryTextColor, secondaryTextColor),
+                            _buildProgressRow(
+                                const Color(0xFF10B981),
+                                'Doses Taken',
+                                '$taken of $totalScheduled',
+                                primaryTextColor,
+                                secondaryTextColor),
                             const SizedBox(height: 10),
-                            _buildProgressRow(const Color(0xFFEF4444), 'Missed Doses', '$missed', primaryTextColor, secondaryTextColor),
+                            _buildProgressRow(
+                                const Color(0xFFEF4444),
+                                'Missed Doses',
+                                '$missed',
+                                primaryTextColor,
+                                secondaryTextColor),
                             const SizedBox(height: 10),
                             _buildProgressRow(
                               const Color(0xFF3B82F6),
                               'Next Dose',
-                              nextDose != null ? (nextDose['medicationName'] ?? 'Scheduled') : 'None remaining',
+                              nextDose != null
+                                  ? (nextDose['medicationName'] ?? 'Scheduled')
+                                  : 'None remaining',
                               primaryTextColor,
                               secondaryTextColor,
                             ),
@@ -1480,9 +1777,12 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
+                      color: isDark
+                          ? const Color(0xFF1E2D25)
+                          : const Color(0xFFE8F8F0),
                       borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: emerald.withValues(alpha: 0.25)),
+                      border:
+                          Border.all(color: emerald.withValues(alpha: 0.25)),
                     ),
                     child: Row(
                       children: [
@@ -1493,7 +1793,8 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                             color: Colors.white,
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(LucideIcons.clock, color: emerald, size: 22),
+                          child:
+                              Icon(LucideIcons.clock, color: emerald, size: 22),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -1505,28 +1806,36 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white : const Color(0xFF1F2937),
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF1F2937),
                                 ),
                               ),
                               Text(
                                 '${nextDose['dosage'] ?? ''} · ${nextDose['compartment'] ?? 'C1'}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: isDark ? Colors.white70 : const Color(0xFF4B5563),
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF4B5563),
                                 ),
                               ),
                             ],
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: emerald,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Text(
                             'Scheduled',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
                           ),
                         ),
                       ],
@@ -1541,13 +1850,23 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     );
   }
 
-  Widget _buildProgressRow(Color dotColor, String label, String value, Color primaryTextColor, Color secondaryTextColor) {
+  Widget _buildProgressRow(Color dotColor, String label, String value,
+      Color primaryTextColor, Color secondaryTextColor) {
     return Row(
       children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)),
+        Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)),
         const SizedBox(width: 8),
-        Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: secondaryTextColor))),
-        Text(value, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: primaryTextColor)),
+        Expanded(
+            child: Text(label,
+                style: TextStyle(fontSize: 13, color: secondaryTextColor))),
+        Text(value,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: primaryTextColor)),
       ],
     );
   }
@@ -1564,10 +1883,19 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _compartmentsStream,
       builder: (context, compSnap) {
-        final comps = compSnap.data?.docs ?? [];
+        if (compSnap.hasError || !compSnap.hasData) {
+          return _dataState(compSnap, 'pill inventory');
+        }
+        final comps = _currentCompartments(compSnap.data);
         final total = comps.length;
-        final lowStock = comps.where((d) => (d.data()['stockCount'] as int? ?? 0) <= 3 && (d.data()['stockCount'] as int? ?? 0) > 0).length;
-        final empty = comps.where((d) => (d.data()['stockCount'] as int? ?? 0) == 0).length;
+        final lowStock = comps
+            .where((d) =>
+                (d.data()['stockCount'] as int? ?? 0) <= 3 &&
+                (d.data()['stockCount'] as int? ?? 0) > 0)
+            .length;
+        final empty = comps
+            .where((d) => (d.data()['stockCount'] as int? ?? 0) == 0)
+            .length;
         final wellStocked = total - lowStock - empty;
 
         return Column(
@@ -1578,13 +1906,19 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               children: [
                 Text(
                   'Dispenser Pill Inventory',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: primaryTextColor),
                 ),
                 GestureDetector(
                   onTap: widget.onGoToInventory,
                   child: Text(
                     'Manage & Refill',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: emerald),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: emerald),
                   ),
                 ),
               ],
@@ -1606,13 +1940,17 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _summaryPill('$total', 'Total', LucideIcons.layers, primaryTextColor, secondaryTextColor),
+                  _summaryPill('$total', 'Total', LucideIcons.layers,
+                      primaryTextColor, secondaryTextColor),
                   _summaryDivider(),
-                  _summaryPill('$wellStocked', 'Good', LucideIcons.checkCheck, const Color(0xFF10B981), secondaryTextColor),
+                  _summaryPill('$wellStocked', 'Good', LucideIcons.checkCheck,
+                      const Color(0xFF10B981), secondaryTextColor),
                   _summaryDivider(),
-                  _summaryPill('$lowStock', 'Low', LucideIcons.alertCircle, const Color(0xFFF59E0B), secondaryTextColor),
+                  _summaryPill('$lowStock', 'Low', LucideIcons.alertCircle,
+                      const Color(0xFFF59E0B), secondaryTextColor),
                   _summaryDivider(),
-                  _summaryPill('$empty', 'Empty', LucideIcons.xCircle, const Color(0xFFEF4444), secondaryTextColor),
+                  _summaryPill('$empty', 'Empty', LucideIcons.xCircle,
+                      const Color(0xFFEF4444), secondaryTextColor),
                 ],
               ),
             ),
@@ -1622,19 +1960,23 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     );
   }
 
-  Widget _summaryPill(String count, String label, IconData icon, Color color, Color secondaryTextColor) {
+  Widget _summaryPill(String count, String label, IconData icon, Color color,
+      Color secondaryTextColor) {
     return Column(
       children: [
         Icon(icon, color: color, size: 20),
         const SizedBox(height: 4),
-        Text(count, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: color)),
+        Text(count,
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w900, color: color)),
         Text(label, style: TextStyle(fontSize: 11, color: secondaryTextColor)),
       ],
     );
   }
 
   Widget _summaryDivider() {
-    return Container(width: 1, height: 36, color: Colors.grey.withValues(alpha: 0.25));
+    return Container(
+        width: 1, height: 36, color: Colors.grey.withValues(alpha: 0.25));
   }
 
   Widget _buildCaregiverQuickActions(
@@ -1667,11 +2009,12 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
         'label': 'Emergency\nContacts',
         'color': emerald,
         'cb': () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => EmergencyContactsScreen(patientUid: widget.patientUid, isCaregiver: true),
-          ),
-        ),
+              context,
+              MaterialPageRoute(
+                builder: (_) => EmergencyContactsScreen(
+                    patientUid: widget.patientUid, isCaregiver: true),
+              ),
+            ),
       },
     ];
 
@@ -1680,7 +2023,10 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
       children: [
         Text(
           'Caregiver Quick Actions',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+          style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: primaryTextColor),
         ),
         const SizedBox(height: 16),
         Row(
@@ -1701,18 +2047,24 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                           height: 58,
                           decoration: BoxDecoration(
                             color: isRed
-                                ? (isDark ? const Color(0xFF381212) : const Color(0xFFFEE2E2))
-                                : (isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0)),
+                                ? (isDark
+                                    ? const Color(0xFF381212)
+                                    : const Color(0xFFFEE2E2))
+                                : (isDark
+                                    ? const Color(0xFF1E2D25)
+                                    : const Color(0xFFE8F8F0)),
                             shape: BoxShape.circle,
                             boxShadow: [
                               BoxShadow(
-                                color: color.withValues(alpha: isDark ? 0.2 : 0.12),
+                                color: color.withValues(
+                                    alpha: isDark ? 0.2 : 0.12),
                                 blurRadius: 10,
                                 offset: const Offset(0, 3),
                               ),
                             ],
                           ),
-                          child: Icon(a['icon'] as IconData, color: color, size: 24),
+                          child: Icon(a['icon'] as IconData,
+                              color: color, size: 24),
                         );
                       },
                     ),
@@ -1749,14 +2101,17 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _todayLogsStream,
       builder: (context, logsSnap) {
+        if (logsSnap.hasError || !logsSnap.hasData) {
+          return _dataState(logsSnap, 'patient activity');
+        }
         final allLogs = [...(logsSnap.data?.docs ?? [])]..sort((a, b) {
-          final tsA = a.data()['timestamp'] as Timestamp?;
-          final tsB = b.data()['timestamp'] as Timestamp?;
-          if (tsA == null && tsB == null) return 0;
-          if (tsA == null) return 1;
-          if (tsB == null) return -1;
-          return tsB.compareTo(tsA);
-        });
+            final tsA = a.data()['timestamp'] as Timestamp?;
+            final tsB = b.data()['timestamp'] as Timestamp?;
+            if (tsA == null && tsB == null) return 0;
+            if (tsA == null) return 1;
+            if (tsB == null) return -1;
+            return tsB.compareTo(tsA);
+          });
 
         final recentLogs = allLogs.take(4).toList();
 
@@ -1768,13 +2123,19 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
               children: [
                 Text(
                   'Patient Activity Logs',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: primaryTextColor),
                 ),
                 GestureDetector(
                   onTap: widget.onGoToHistory,
                   child: Text(
                     'Full History',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: emerald),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: emerald),
                   ),
                 ),
               ],
@@ -1798,7 +2159,8 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                       child: Center(
                         child: Text(
                           'No recent activity logs recorded yet today.',
-                          style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                          style: TextStyle(
+                              fontSize: 13, color: secondaryTextColor),
                         ),
                       ),
                     )
@@ -1806,18 +2168,54 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                       children: List.generate(recentLogs.length, (i) {
                         final doc = recentLogs[i];
                         final data = doc.data();
-                        final medName = data['medicationName'] as String? ?? 'Medication';
-                        final status = data['status'] as String? ?? 'taken';
+                        final medName =
+                            data['medicationName'] as String? ?? 'Medication';
+                        final status = (data['status'] as String? ?? 'unknown')
+                            .toLowerCase();
                         final ts = data['timestamp'] as Timestamp?;
-                        final timeStr = ts != null ? DateFormat('hh:mm a').format(ts.toDate()) : 'Today';
+                        final timeStr =
+                            ts != null && data['eventTimeKnown'] != false
+                                ? DateFormat('hh:mm a').format(ts.toDate())
+                                : 'Time unknown';
 
-                        final isTaken = status == 'taken';
-                        final color = isTaken ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+                        final isTaken = status == 'taken' || status == 'late';
+                        final statusLabel = const {
+                              'taken': 'Taken',
+                              'late': 'Taken Late',
+                              'dispensed': 'Dispensed',
+                              'partial': 'Partial',
+                              'missed': 'Missed',
+                              'failed': 'Failed',
+                              'rejected': 'Rejected',
+                              'expired': 'Expired',
+                              'pending': 'Pending',
+                              'processing': 'Processing',
+                              'requested': 'Requested',
+                            }[status] ??
+                            'Unknown';
+                        final actionLabel = const {
+                              'taken': 'Dose taken',
+                              'late': 'Dose taken late',
+                              'dispensed': 'Dose dispensed',
+                              'partial': 'Partial dispense',
+                              'missed': 'Dose missed',
+                              'failed': 'Dispense failed',
+                              'rejected': 'Dispense rejected',
+                              'expired': 'Dose expired',
+                              'pending': 'Dispense pending',
+                              'processing': 'Dispense processing',
+                              'requested': 'Dispense requested',
+                            }[status] ??
+                            'Status unknown';
+                        final color = isTaken
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFFEF4444);
 
                         return Column(
                           children: [
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 12),
                               child: Row(
                                 children: [
                                   Container(
@@ -1828,7 +2226,9 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(
-                                      isTaken ? Icons.check_rounded : Icons.close_rounded,
+                                      isTaken
+                                          ? Icons.check_rounded
+                                          : Icons.close_rounded,
                                       color: color,
                                       size: 18,
                                     ),
@@ -1836,35 +2236,49 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           medName,
-                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: primaryTextColor),
+                                          style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.bold,
+                                              color: primaryTextColor),
                                         ),
                                         Text(
-                                          isTaken ? 'Dose taken at $timeStr' : 'Dose missed at $timeStr',
-                                          style: TextStyle(fontSize: 12, color: secondaryTextColor),
+                                          '$actionLabel at $timeStr',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              color: secondaryTextColor),
                                         ),
                                       ],
                                     ),
                                   ),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
                                     decoration: BoxDecoration(
                                       color: color.withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
-                                      isTaken ? 'Taken' : 'Missed',
-                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+                                      statusLabel,
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: color),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             if (i < recentLogs.length - 1)
-                              Divider(height: 1, indent: 64, endIndent: 16, color: theme.dividerColor),
+                              Divider(
+                                  height: 1,
+                                  indent: 64,
+                                  endIndent: 16,
+                                  color: theme.dividerColor),
                           ],
                         );
                       }),

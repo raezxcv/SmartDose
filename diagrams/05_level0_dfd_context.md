@@ -1,7 +1,7 @@
 # 05. Level 0 Data Flow Diagram (Context Diagram) — SmartDose
 
 ## Description
-This Level 0 Context Diagram defines the organizational system boundary of the SmartDose System (Process 0) and all external entities interacting with it (**Patient & Caregiver**, **System Administrator**, **Emergency Contacts**, and **Firebase Cloud Infrastructure**).
+This Level 0 Context Diagram defines the organizational system boundary of the SmartDose System (Process 0) and all external entities interacting with it (**Patient & Caregiver**, **Emergency Contacts**, and **Firebase Cloud Infrastructure**).
 
 ---
 
@@ -11,7 +11,6 @@ This Level 0 Context Diagram defines the organizational system boundary of the S
 graph TD
     subgraph External_Entities ["EXTERNAL ENTITIES"]
         PATIENT_CAREGIVER["👤/👩‍⚕️ Patient & Caregiver<br/>(Flutter App User)"]
-        ADMIN["👨‍💼 System Administrator<br/>(React Web Console User)"]
         EMERGENCY_CONTACTS["📱 Emergency Contacts<br/>(Cellular Mobile Phone Users)"]
         FIREBASE_CLOUD["☁️ Firebase Cloud Infrastructure<br/>(Auth, Firestore, FCM, Storage)"]
     end
@@ -21,12 +20,9 @@ graph TD
     end
 
     %% Data Flows to/from Patient & Caregiver
-    PATIENT_CAREGIVER -->|Schedule Config, Refill Data, Remote Dispense, Emergency Trigger| P0
+    PATIENT_CAREGIVER -->|Patient-Approved Pairing, Schedule Config, Refill Data, Remote Dispense, Emergency Trigger| P0
     P0 -->|FCM Notifications, Live MJPEG Video Stream, Adherence Logs, Low-Stock Alerts| PATIENT_CAREGIVER
 
-    %% Data Flows to/from Admin
-    ADMIN -->|Admin Auth Credentials, User Management, Device Pairing Commands| P0
-    P0 -->|System Diagnostics, Telemetry Heartbeats, Global Analytics & Audit Logs| ADMIN
 
     %% Data Flows to Emergency Contacts
     P0 -->|Cellular GSM SMS Emergency Alerts (SIM800L)| EMERGENCY_CONTACTS

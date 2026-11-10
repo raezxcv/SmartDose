@@ -1,0 +1,57 @@
+{
+  "local_health": {
+    "status": "online",
+    "stream": {
+      "viewers": 0,
+      "sequence": 571,
+      "fps": 10.02,
+      "jpeg_bytes": 14119,
+      "last_frame_age_ms": 45.0
+    },
+    "detection_worker": {
+      "processed_frames": 58,
+      "replaced_frames": 512,
+      "pending_frames": 1,
+      "last_inference_ms": 438.3874229988578
+    }
+  },
+  "public_health": {
+    "status": "online",
+    "stream": {
+      "viewers": 0,
+      "sequence": 579,
+      "fps": 10.03,
+      "jpeg_bytes": 14090,
+      "last_frame_age_ms": 32.9
+    },
+    "detection_worker": {
+      "processed_frames": 59,
+      "replaced_frames": 519,
+      "pending_frames": 1,
+      "last_inference_ms": 425.97802199998114
+    }
+  },
+  "detections": {
+    "mode": "yolo",
+    "status": "Hold pill inside guide",
+    "count": 0,
+    "detections": [],
+    "updated_at": 1792238179.7737935,
+    "region": [
+      384,
+      180,
+      896,
+      540
+    ],
+    "stale": false
+  },
+  "process_id": 30972,
+  "runtime_settings": {
+    "SMARTDOSE_YOLO_MODEL": "/home/admin/smartpill/camera/pill_detector.pt",
+    "SMARTDOSE_YOLO_CONFIDENCE": "0.35",
+    "SMARTDOSE_YOLO_IMGSZ": "384",
+    "SMARTDOSE_YOLO_GUIDED": "true"
+  },
+  "stream_url": "https://happiness-fourth-bless-discretion.trycloudflare.com/stream",
+  "model_sha256": "19b588b93eebc4c7582e07199e7ef5c84bc9a666b28dc703eb88ee25d40f23ab"
+}

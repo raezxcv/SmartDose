@@ -1,0 +1,14 @@
+[Unit]
+Description=SmartDose Raspberry Pi camera bridge
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/SmartDose/raspberry_pi
+ExecStart=/bin/bash %h/SmartDose/raspberry_pi/start_stream.sh
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

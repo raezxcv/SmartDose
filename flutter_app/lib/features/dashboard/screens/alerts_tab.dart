@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -5,17 +6,26 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:smartdose/shared/widgets/app_avatar.dart';
 import 'package:smartdose/features/pairing/services/pairing_service.dart';
+import 'package:smartdose/services/initial_data_stream.dart';
+import 'package:smartdose/services/person_photo_url.dart';
+import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 
 class PatientAlertsTab extends StatefulWidget {
-  final VoidCallback? onMarkAllRead;
+  final FutureOr<void> Function()? onMarkAllRead;
   final bool showAppBar;
   final String? patientUid;
+  final FirebaseFirestore? firestore;
+  final String? Function()? currentUserUid;
+  final Duration loadTimeout;
 
   const PatientAlertsTab({
     super.key,
     this.onMarkAllRead,
     this.showAppBar = true,
     this.patientUid,
+    this.firestore,
+    this.currentUserUid,
+    this.loadTimeout = const Duration(seconds: 12),
   });
 
   @override
@@ -23,20 +33,108 @@ class PatientAlertsTab extends StatefulWidget {
 }
 
 class _PatientAlertsTabState extends State<PatientAlertsTab> {
-  String? get _uid => widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _notificationsStream;
+  final Set<String> _markingRead = {};
+  bool _markingAllRead = false;
+  FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  String? get _currentUid => widget.currentUserUid != null
+      ? widget.currentUserUid!()
+      : FirebaseAuth.instance.currentUser?.uid;
+  String? get _uid => widget.patientUid ?? _currentUid;
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>? get _notificationsStream {
-    final uid = _uid;
-    if (uid == null) return null;
-    return FirebaseFirestore.instance
-        .collection('notifications')
-        .doc(uid)
-        .collection('items')
-        .orderBy('createdAt', descending: true)
-        .snapshots();
+  @override
+  void initState() {
+    super.initState();
+    _initStream();
   }
 
-  Future<void> _handleAcceptPairing(String docId, Map<String, dynamic> notifData) async {
+  @override
+  void didUpdateWidget(PatientAlertsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.patientUid != widget.patientUid) _initStream();
+  }
+
+  void _initStream() {
+    final uid = _uid;
+    _notificationsStream = uid == null
+        ? null
+        : withInitialDataDeadline(
+            _db
+                .collection('notifications')
+                .doc(uid)
+                .collection('items')
+                .orderBy('createdAt', descending: true)
+                .snapshots(),
+            timeout: widget.loadTimeout);
+  }
+
+  void _readError() {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Could not mark notifications as read. Check your connection and try again.')));
+    }
+  }
+
+  Future<Uri?> _personPhoto(Map<String, dynamic> data) async {
+    final patient = data['patientUid'];
+    final device = data['deviceId'];
+    final photo = data['photoId'];
+    if (patient is! String ||
+        device is! String ||
+        photo is! String ||
+        !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(device)) {
+      return null;
+    }
+    try {
+      final snapshot = await _db
+          .collection('devices')
+          .doc(device)
+          .get()
+          .timeout(widget.loadTimeout);
+      return personPhotoUrl(snapshot.data() ?? {}, patient, device, photo);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _showPersonPhoto(Map<String, dynamic> data) {
+    final photo = _personPhoto(data);
+    showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Person detected'),
+              content: SizedBox(
+                  width: 360,
+                  child: FutureBuilder<Uri?>(
+                    future: photo,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const SizedBox(
+                            height: 120,
+                            child: Center(child: CircularProgressIndicator()));
+                      }
+                      final uri = snapshot.data;
+                      if (uri == null) {
+                        return const Text(
+                            'Photo unavailable. Check the camera connection and patient access.');
+                      }
+                      return Image.network(uri.toString(),
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, error, stack) => const Text(
+                              'Photo unavailable. The Pi may be offline or the photo may have been removed.'));
+                    },
+                  )),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'))
+              ],
+            ));
+  }
+
+  Future<void> _handleAcceptPairing(
+      String docId, Map<String, dynamic> notifData) async {
     final uid = _uid;
     if (uid == null) return;
 
@@ -57,10 +155,14 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
       }
 
       if (reqId == null || reqId.isEmpty) {
-        throw Exception('Pairing request record not found or already processed.');
+        throw Exception(
+            'Pairing request record not found or already processed.');
       }
 
-      final reqDoc = await FirebaseFirestore.instance.collection('pairing_requests').doc(reqId).get();
+      final reqDoc = await FirebaseFirestore.instance
+          .collection('pairing_requests')
+          .doc(reqId)
+          .get();
       final reqData = reqDoc.data() ?? {};
 
       await pairingService.approvePairingRequest(reqId, {
@@ -96,7 +198,8 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to accept request: ${e.toString().replaceAll('Exception: ', '')}'),
+            content: Text(
+                'Failed to accept request: ${e.toString().replaceAll('Exception: ', '')}'),
             backgroundColor: const Color(0xFFEF4444),
           ),
         );
@@ -104,7 +207,8 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
     }
   }
 
-  Future<void> _handleDeclinePairing(String docId, Map<String, dynamic> notifData) async {
+  Future<void> _handleDeclinePairing(
+      String docId, Map<String, dynamic> notifData) async {
     final uid = _uid;
     if (uid == null) return;
 
@@ -125,7 +229,8 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
       }
 
       if (reqId != null && reqId.isNotEmpty) {
-        await pairingService.rejectPairingRequest(reqId, caregiverUid: notifData['caregiverUid']);
+        await pairingService.rejectPairingRequest(reqId,
+            caregiverUid: notifData['caregiverUid']);
       }
 
       await FirebaseFirestore.instance
@@ -160,34 +265,51 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
 
   Future<void> _markSingleRead(String docId) async {
     final uid = _uid;
-    if (uid == null) return;
-    await FirebaseFirestore.instance
-        .collection('notifications')
-        .doc(uid)
-        .collection('items')
-        .doc(docId)
-        .update({'isRead': true});
+    if (uid == null || !_markingRead.add(docId)) return;
+    try {
+      await _db
+          .collection('notifications')
+          .doc(uid)
+          .collection('items')
+          .doc(docId)
+          .update({'isRead': true}).timeout(widget.loadTimeout);
+    } catch (_) {
+      _readError();
+    } finally {
+      _markingRead.remove(docId);
+    }
   }
 
   Future<void> _markAllReadInternal() async {
-    if (widget.onMarkAllRead != null) {
-      widget.onMarkAllRead!();
-      return;
-    }
+    if (_markingAllRead) return;
     final uid = _uid;
     if (uid == null) return;
-    final batch = FirebaseFirestore.instance.batch();
-    final unreadDocs = await FirebaseFirestore.instance
-        .collection('notifications')
-        .doc(uid)
-        .collection('items')
-        .where('isRead', isEqualTo: false)
-        .get();
-
-    for (var doc in unreadDocs.docs) {
-      batch.update(doc.reference, {'isRead': true});
+    _markingAllRead = true;
+    try {
+      if (widget.onMarkAllRead != null) {
+        await Future<void>.sync(widget.onMarkAllRead!)
+            .timeout(widget.loadTimeout);
+        return;
+      }
+      final unreadDocs = await _db
+          .collection('notifications')
+          .doc(uid)
+          .collection('items')
+          .where('isRead', isEqualTo: false)
+          .get()
+          .timeout(widget.loadTimeout);
+      for (var start = 0; start < unreadDocs.docs.length; start += 450) {
+        final batch = _db.batch();
+        for (final doc in unreadDocs.docs.skip(start).take(450)) {
+          batch.update(doc.reference, {'isRead': true});
+        }
+        await batch.commit().timeout(widget.loadTimeout);
+      }
+    } catch (_) {
+      _readError();
+    } finally {
+      _markingAllRead = false;
     }
-    await batch.commit();
   }
 
   String _formatTimestamp(dynamic createdAt) {
@@ -203,7 +325,9 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
     if (diff.inMinutes < 1) return 'Just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays == 1) return 'Yesterday, ${DateFormat('hh:mm a').format(dt)}';
+    if (diff.inDays == 1) {
+      return 'Yesterday, ${DateFormat('hh:mm a').format(dt)}';
+    }
     if (diff.inDays < 7) return '${diff.inDays} days ago';
     return DateFormat('MMM d, hh:mm a').format(dt);
   }
@@ -219,8 +343,27 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
     final content = StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _notificationsStream,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text(
+                  'Could not load notifications. Check your connection and try again.',
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(
+                  onPressed: () => setState(_initStream),
+                  child: const Text('Retry')),
+            ]),
+          );
+        }
+        if (!snapshot.hasData &&
+            snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: SmartDoseLoading(size: 80));
+        }
         final docs = snapshot.data?.docs ?? [];
-        final unreadCount = docs.where((d) => !(d.data()['isRead'] as bool? ?? false)).length;
+        final unreadCount =
+            docs.where((d) => !(d.data()['isRead'] as bool? ?? false)).length;
 
         return SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
@@ -248,7 +391,8 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                         unreadCount > 0
                             ? '$unreadCount unread alert${unreadCount == 1 ? '' : 's'}'
                             : 'All caught up!',
-                        style: TextStyle(fontSize: 15, color: secondaryTextColor),
+                        style:
+                            TextStyle(fontSize: 15, color: secondaryTextColor),
                       ),
                     ],
                   ),
@@ -257,7 +401,10 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                       onTap: _markAllReadInternal,
                       child: const Text(
                         'Mark all read',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF00A36C)),
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF00A36C)),
                       ),
                     ),
                 ],
@@ -267,17 +414,26 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(40),
-                  decoration: BoxDecoration(color: cardBgColor, borderRadius: BorderRadius.circular(24)),
+                  decoration: BoxDecoration(
+                      color: cardBgColor,
+                      borderRadius: BorderRadius.circular(24)),
                   child: Column(
                     children: [
-                      Icon(LucideIcons.bell, size: 48, color: secondaryTextColor.withValues(alpha: 0.4)),
+                      Icon(LucideIcons.bell,
+                          size: 48,
+                          color: secondaryTextColor.withValues(alpha: 0.4)),
                       const SizedBox(height: 16),
                       Text('No notifications yet',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor)),
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: primaryTextColor)),
                       const SizedBox(height: 8),
-                      Text('Dispensing events, missed doses, and low stock alerts will appear here.',
+                      Text(
+                          'Dispensing events, missed doses, and low stock alerts will appear here.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14, color: secondaryTextColor)),
+                          style: TextStyle(
+                              fontSize: 14, color: secondaryTextColor)),
                     ],
                   ),
                 )
@@ -313,41 +469,57 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                     switch (type) {
                       case 'missed':
                         color = const Color(0xFFEF4444);
-                        bgColor = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
+                        bgColor = isDark
+                            ? const Color(0xFF7F1D1D)
+                            : const Color(0xFFFEE2E2);
                         icon = LucideIcons.xCircle;
                         break;
                       case 'stock':
                         color = const Color(0xFFF59E0B);
-                        bgColor = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
+                        bgColor = isDark
+                            ? const Color(0xFF78350F)
+                            : const Color(0xFFFEF3C7);
                         icon = LucideIcons.package;
                         break;
                       case 'device':
                         color = const Color(0xFF10B981);
-                        bgColor = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
+                        bgColor = isDark
+                            ? const Color(0xFF064E3B)
+                            : const Color(0xFFD1FAE5);
                         icon = LucideIcons.wifi;
                         break;
                       case 'emergency':
                         color = const Color(0xFFEF4444);
-                        bgColor = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
+                        bgColor = isDark
+                            ? const Color(0xFF7F1D1D)
+                            : const Color(0xFFFEE2E2);
                         icon = LucideIcons.siren;
                         break;
                       case 'taken':
                         color = const Color(0xFF10B981);
-                        bgColor = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
+                        bgColor = isDark
+                            ? const Color(0xFF064E3B)
+                            : const Color(0xFFD1FAE5);
                         icon = LucideIcons.checkCircle;
                         break;
                       default: // 'ready', 'info', etc.
                         color = const Color(0xFF10B981);
-                        bgColor = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
+                        bgColor = isDark
+                            ? const Color(0xFF064E3B)
+                            : const Color(0xFFD1FAE5);
                         icon = LucideIcons.bell;
                     }
 
-                    final unreadCardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF0FDF9);
-                    final readCardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+                    final unreadCardBg = isDark
+                        ? const Color(0xFF1E293B)
+                        : const Color(0xFFF0FDF9);
+                    final readCardBg =
+                        isDark ? const Color(0xFF1E293B) : Colors.white;
 
                     return GestureDetector(
                       onTap: () {
                         if (!isRead) _markSingleRead(docId);
+                        if (type == 'person_detected') _showPersonPhoto(data);
                       },
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
@@ -357,12 +529,16 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                           color: isRead ? readCardBg : unreadCardBg,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: isRead ? theme.dividerColor : const Color(0xFF00A36C).withValues(alpha: 0.5),
+                            color: isRead
+                                ? theme.dividerColor
+                                : const Color(0xFF00A36C)
+                                    .withValues(alpha: 0.5),
                             width: isRead ? 1 : 1.5,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                              color: Colors.black
+                                  .withValues(alpha: isDark ? 0.2 : 0.03),
                               blurRadius: 12,
                               offset: const Offset(0, 4),
                             ),
@@ -374,7 +550,8 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                             Container(
                               width: 46,
                               height: 46,
-                              decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+                              decoration: BoxDecoration(
+                                  color: bgColor, shape: BoxShape.circle),
                               child: Icon(icon, color: color, size: 22),
                             ),
                             const SizedBox(width: 14),
@@ -383,28 +560,38 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       Expanded(
                                         child: Text(
                                           title,
                                           style: TextStyle(
                                             fontSize: 16,
-                                            fontWeight: isRead ? FontWeight.w600 : FontWeight.bold,
+                                            fontWeight: isRead
+                                                ? FontWeight.w600
+                                                : FontWeight.bold,
                                             color: primaryTextColor,
                                           ),
                                         ),
                                       ),
                                       if (!isRead)
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 3),
                                           decoration: BoxDecoration(
-                                            color: isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5),
-                                            borderRadius: BorderRadius.circular(10),
+                                            color: isDark
+                                                ? const Color(0xFF064E3B)
+                                                : const Color(0xFFD1FAE5),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
                                           ),
                                           child: const Text(
                                             'New',
-                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF00A36C)),
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFF00A36C)),
                                           ),
                                         ),
                                     ],
@@ -413,13 +600,20 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                                     const SizedBox(height: 6),
                                     Text(
                                       body,
-                                      style: TextStyle(fontSize: 13, height: 1.4, color: secondaryTextColor),
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          height: 1.4,
+                                          color: secondaryTextColor),
                                     ),
                                   ],
                                   const SizedBox(height: 8),
                                   Text(
                                     timeStr,
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondaryTextColor.withValues(alpha: 0.8)),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: secondaryTextColor.withValues(
+                                            alpha: 0.8)),
                                   ),
                                 ],
                               ),
@@ -449,7 +643,10 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
         ),
         title: Text(
           'Notifications',
-          style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.bold, fontSize: 18),
+          style: TextStyle(
+              color: primaryTextColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 18),
         ),
         actions: [
           IconButton(
@@ -473,14 +670,19 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
     required Color secondaryTextColor,
     required String timeStr,
   }) {
-    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final currentUid = _currentUid;
     final caregiverUid = data['caregiverUid'] as String?;
     final patientUid = data['patientUid'] as String?;
 
     // Determine whether the viewer is the caregiver requester or the patient recipient
-    final bool isCaregiverViewer = (currentUid != null && currentUid == caregiverUid) ||
-        (patientUid != null && currentUid != null && currentUid != patientUid) ||
-        (widget.patientUid != null && currentUid != null && widget.patientUid != currentUid);
+    final bool isCaregiverViewer =
+        (currentUid != null && currentUid == caregiverUid) ||
+            (patientUid != null &&
+                currentUid != null &&
+                currentUid != patientUid) ||
+            (widget.patientUid != null &&
+                currentUid != null &&
+                widget.patientUid != currentUid);
 
     final status = (data['status'] as String? ?? 'pending').toLowerCase();
 
@@ -492,14 +694,16 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
         isExpired = true;
       } else {
         final reqAt = data['requestedAt'] ?? data['createdAt'];
-        if (reqAt is Timestamp && DateTime.now().difference(reqAt.toDate()).inHours >= 24) {
+        if (reqAt is Timestamp &&
+            DateTime.now().difference(reqAt.toDate()).inHours >= 24) {
           isExpired = true;
         }
       }
     }
 
     final isPending = status == 'pending' && !isExpired;
-    final isApproved = status == 'approved' || status == 'active' || status == 'accepted';
+    final isApproved =
+        status == 'approved' || status == 'active' || status == 'accepted';
     final isRejected = status == 'rejected' || status == 'declined';
     final isUnlinked = status == 'unlinked';
 
@@ -528,12 +732,15 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: isPending ? emerald.withValues(alpha: 0.6) : Colors.grey.withValues(alpha: 0.2),
+          color: isPending
+              ? emerald.withValues(alpha: 0.6)
+              : Colors.grey.withValues(alpha: 0.2),
           width: isPending ? 2 : 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: (isPending ? emerald : Colors.black).withValues(alpha: isDark ? 0.2 : 0.05),
+            color: (isPending ? emerald : Colors.black)
+                .withValues(alpha: isDark ? 0.2 : 0.05),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -573,123 +780,170 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                         if (isCaregiverViewer) ...[
                           if (isPending)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF2D251E) : const Color(0xFFFEF3C7),
+                                color: isDark
+                                    ? const Color(0xFF2D251E)
+                                    : const Color(0xFFFEF3C7),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Text(
                                 'Request Sent',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFD97706)),
                               ),
                             )
                           else if (isApproved)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Text(
                                 'Connected',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF10B981)),
                               ),
                             )
                           else if (isExpired)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: Colors.grey.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 'Request Expired',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: secondaryTextColor),
                               ),
                             )
                           else if (isRejected)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEF4444).withValues(alpha: 0.15),
+                                color: const Color(0xFFEF4444)
+                                    .withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Text(
                                 'Declined',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFEF4444)),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFEF4444)),
                               ),
                             )
                           else if (isUnlinked)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: Colors.grey.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 'Not Connected',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: secondaryTextColor),
                               ),
                             ),
                         ] else ...[
                           if (isPending)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
+                                color: isDark
+                                    ? const Color(0xFF1E2D25)
+                                    : const Color(0xFFE8F8F0),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Text(
                                 'Action Required',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: emerald),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: emerald),
                               ),
                             )
                           else if (isApproved)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Text(
                                 'Connected',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF10B981)),
                               ),
                             )
                           else if (isExpired)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: Colors.grey.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 'Request Expired',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: secondaryTextColor),
                               ),
                             )
                           else if (isRejected)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: Colors.grey.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 'Declined',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: secondaryTextColor),
                               ),
                             )
                           else if (isUnlinked)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: Colors.grey.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
                                 'Not Connected',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: secondaryTextColor),
                               ),
                             ),
                         ],
@@ -698,7 +952,10 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                     const SizedBox(height: 3),
                     Text(
                       relationship,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: emerald),
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: emerald),
                     ),
                   ],
                 ),
@@ -708,12 +965,16 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
           const SizedBox(height: 12),
           Text(
             body,
-            style: TextStyle(fontSize: 13, height: 1.4, color: secondaryTextColor),
+            style:
+                TextStyle(fontSize: 13, height: 1.4, color: secondaryTextColor),
           ),
           const SizedBox(height: 8),
           Text(
             timeStr,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondaryTextColor.withValues(alpha: 0.7)),
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: secondaryTextColor.withValues(alpha: 0.7)),
           ),
           // Action Buttons: ONLY for Patient receiving an incoming pending request
           if (isPending && !isCaregiverViewer) ...[
@@ -725,11 +986,16 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                     onPressed: () => _handleDeclinePairing(docId, data),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFFEF4444),
-                      side: BorderSide(color: const Color(0xFFEF4444).withValues(alpha: 0.5)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      side: BorderSide(
+                          color:
+                              const Color(0xFFEF4444).withValues(alpha: 0.5)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    child: const Text('Decline', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    child: const Text('Decline',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -740,10 +1006,13 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                       backgroundColor: emerald,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    child: const Text('Accept', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    child: const Text('Accept',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
                   ),
                 ),
               ],
@@ -755,18 +1024,24 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF2D251E) : const Color(0xFFFFFBEB),
+                color:
+                    isDark ? const Color(0xFF2D251E) : const Color(0xFFFFFBEB),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
+                border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [
-                  const Icon(LucideIcons.clock, size: 16, color: Color(0xFFD97706)),
+                  const Icon(LucideIcons.clock,
+                      size: 16, color: Color(0xFFD97706)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Waiting for $displayName to approve on their SmartDose app.',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFB45309)),
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFB45309)),
                     ),
                   ),
                 ],

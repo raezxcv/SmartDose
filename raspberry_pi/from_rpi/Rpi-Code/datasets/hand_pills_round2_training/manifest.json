@@ -1,0 +1,2870 @@
+{
+  "counts": {
+    "train": 248,
+    "val": 50,
+    "test": 19
+  },
+  "new_distinct_captures": {
+    "accepted": 121,
+    "positive": 89,
+    "negative": 32,
+    "excluded": 29
+  },
+  "note": "All new camera sessions are training-only. Full frames and guide crops stay in the same split. Validation uses earlier reserved camera frames and clean phone photos; similar older frames can remain across earlier splits. Fresh camera sessions are still needed for testing.",
+  "no_exact_duplicates_across_splits": true,
+  "images": [
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0001.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "eeb0fd8777f4b3fcbb788dc12b69384100baab337aa866efdd3c98857b6801c5"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0001.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "36e1f714718cc7954f3ac1876c35317871d14b0bb89a511897acd08d1dcb6724"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0002.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0002.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f5d651c1b597efe2f8bd1904ad1a749c36c3ecf5ad4c7f542fc121312b0b4468"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0003.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0003.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "6c56e3a25d421f568c5b6a38b024f432191ee7c3cd4e6f45db23cffec859228f"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0004.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0004.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7a50f6f1a7a79604cd7404b9f5de6df9b4318a18fd397bac7ee881defffb68ef"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0004.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0004.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7306ce0206512ee8d2cc7fec3828a016b4f0814098353c80c20255ba5eb1e444"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0005.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0005.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "5afcb7fbc98dd88d05a8860ce7030d4aaecdad3505f889b3b7557087764a942e"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0006.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "995c6337c90c1ce25ab6b1396a62c0bb91a461122c7c25d4f322458be1a33cce"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0007.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0007.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2cd4fc8e63298718f944d412bfe69d9df4f92e39e277a504b8935e49e0b940dc"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0007.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0007.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7b00606c2244c738c4f3c697f6710725d5a3e08731b573db8d96b07a551d2d1f"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0008.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0008.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ce6f333450739a0f75ad329aa248f32d2a3831b128320484ca7e76b108b88e65"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0009.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0009.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e51e0ef54b2c98689f14a8748dfc880448f9a03dc8e4fc5626ece882991f0b22"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0010.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0010.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2245680c3290e75ec912e76563492eaab0b65aa903f0544617962c3bfc02c8f8"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0010.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0010.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "9288fbba34d4b3f71a6e69423a4c36df86a8f98b88f612b999850cb7988d710b"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0011.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0011.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ef4ff1c6df8b78b584437d7fdbc5d3d7354995d9fade64fb6863013576ed01c5"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0012.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0012.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "57909bae4823f465143c515cf0f3099491badcdda5def4d0ced122d201e15266"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0013.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0013.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2abf3d7ad5d5164bdecb1c1faef4aec4b24c06a6153d58ff4381512eafb48a5d"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0013.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0013.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b52ea352b8a1d08544b38103dafa9e1cd1c86bfff77ff2dc6bbfd96269baf0e6"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0015.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0015.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b84d90a9a5426d42563124df47ad452b0e86587dfe189c8a46e6aca40771f341"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0016.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0016.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "899a1846fa07bbd7e88c3dbe8078b92de40a0e407393d8779c9c7948ab07ab75"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0017.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0017.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f5d04888315d7b8a68b1d8bfe9fd4dc1714f109c9ba18563fe39d4311701d7fc"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0017.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0017.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e3b01f68c03d3fc1e8d7139c345686e943c94c0359e60b3e30e5ca3fdf2ac0db"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0018.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0018.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "755a933514049a00595bb5943d9108b43fc5bcfa148378faa00d3c66be8dc124"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0019.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0019.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e9107061790cb6aea655b4544addd16b8268220c4396a5f1d7c171b7f649cfda"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0020.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0020.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "87f6bf89f02b2e16d0109ccc3b0d823dcf1bd7bf88593b38190cf827fa5841e3"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0020.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0020.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "414d9d24df5b3d1213cfce0adcc06aa9856a3705bbce2c714c61dbb3d9d2765f"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0021.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "daa0bb989c72941b9fb7c75656c5dce6974ab0b917f1853a4b9f46287b4b43ee"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0022.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "573af5cd3b2f85cae813e4c5ec20ded1605f5eaf9f28b7ab327d9bdfdc403823"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0023.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0023.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "6bba79224113335ef18d216ba75c3a830874950a57a839cc8b60106f3f2c4bb5"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0023.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0023.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3e1a63add1aa2cdb23ceede02ada94eabecfea65f3edab0b50b7187d75e7133f"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0027.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0027.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "fe11b5ae3ebb23f3f65e1c8362fc25e13e8952427c7dba437c2b26667246b630"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0028.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0028.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "bd26c49a7806b319e85943b8408944f02ee23d3aeda7510c879bb31354397ea6"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0029.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0029.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "add58734d44e2c01c0cf17d873af97fa3e8c15e0a86df026fefb3ae2fb3089b6"
+    },
+    {
+      "file": "full_20261017T110540Z_1c04f38b_0029.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/0029.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ead9e3873e71f6d0c0677f4fddd3981ac5cb40708e23a7a70d9a858a38e800e9"
+    },
+    {
+      "file": "guide_20261017T110540Z_1c04f38b_0030.jpg",
+      "split": "train",
+      "group": "20261017T110540Z_1c04f38b",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/guided/images/0030.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "06de1a6bac2597c741087908b30c77531b03544f5dadffeaa92b41e9e832988f"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0001.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7fd99d5f80f80facd9f44a75872f1d6640ddf7a9e56073981eb1fb37616651a7"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0001.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f1fea3ba3958df24173bbfe97b95330ed7a074ce3dcae77fac55f2efdd133d8f"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0003.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0003.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ebf097b00458338b1c036c8c557655d706c8f0904d637f815ad7888e27006322"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0004.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0004.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2b673c3fe560e4f4f4e5a918098abc85fbc3318e0616bd309e21ef4e98ff9c12"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0005.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0005.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "96ef1baab21a36a6be0812bb3dc0de926a4969b670b59c06d12f17093cb4cdba"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0005.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0005.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7f4d9c647d2042292f3e66f9caa80149e73a234a96fa4492f98328d2a1b48cd6"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0006.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e40e8d9e33d79e99450ed3895b2fb6aa5322f9653186c847bd208202908390fa"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0007.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0007.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "14d1ba5ca7c17cc2f5963ca6f3f0467e35463d99d2dcef54889f34fde3d84059"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0008.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0008.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0f995850e68647f3450e625534eded46632087e44cf608eb9defc19c70b02f41"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0008.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0008.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3ad44af44a63fe2c77ccfcf56d9dde60ee5976f7f39d35c485edb294b33d7ef2"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0009.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0009.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "feb02457c0499a50440a80b9b2b9b9aa53d6580ba860ebc7bba9c3effc843789"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0010.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0010.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0864a4b026bc3ed53f5fbc81b2109708ca50ebf207dac95ab1eb1c91b7ef85fe"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0011.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0011.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e64ff4128612fc4bc3502ab34c15d8b9091525e8dbc8e80b699941e95b271707"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0011.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0011.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f9e45b6bafc7e51dab783933df26aa0dfa57c3757c5663d95277e284451f36cc"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0012.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0012.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2562881241bc37f6054dd117dd3e3e39ac2b385fa08a618921bb875568efd391"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0015.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0015.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "eed278f4e0bf5b5df7e23adab30414ac28ce097ee6327dfb784645ce005c270d"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0016.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0016.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d49c5f8977b12569eed3265f7e36d0146e89dbf465922762e05673b6f72eac35"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0016.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0016.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "9e449a3427cb489cba9cbda0e1b448cc342fd02fa480aee21dfd0d5ec32daa30"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0017.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0017.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "1b7a304d6f5fcd71ec35c4cebac043d01a8a46b02fae68ece8c4ad8a716c1b8f"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0018.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0018.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "a6fa1dfa148c71e34da2ac3df92e5ad23547f5620d9d02ca40ed8a0eee8bf7b7"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0019.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0019.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "50070bee065f1e5eaedb23d3c6068c0ead4844a8b8a761d35db79d616bf1ee6b"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0019.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0019.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "bfa6abcc35413d72f041222ccde46e7bc2d3a027163b1976eff52594cb9aad7f"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0020.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0020.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "8508c4bb5466eab5ffadf79c2b23b56a071fe4f5e40489fe3dee956757607c20"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0021.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2f5832551c6dd0f283a41619682129c485617526bfae54fc4ab12f405e143292"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0022.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "6b710457a85be610c927b848a7b42ac685a02b3356405c2ccf8ffc36a493a026"
+    },
+    {
+      "file": "full_20261017T111030Z_bfba4381_0022.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "80fecbdd5b48810165780d866276b5a4dde7f0065833e10c143d6433335e99dc"
+    },
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0023.jpg",
+      "split": "train",
+      "group": "20261017T111030Z_bfba4381",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/guided/images/0023.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "e89a395adbfd3896b33a1063aba86a700626f9fe002ff8442c4040357e09e8ee"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0001.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "def116d46539e4b4d3300091d95b27d8cfc23de9e6ef1df89aefeb865591e5c8"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0001.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "21558843d5dc7d1d944ab624bac401b85195901db8522a645e242f659882a9d1"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0002.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0002.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4d2ddd3f85b7231cbffc702aa8d9a68ae47a773ff64e1c7df37f4f840a968ade"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0004.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0004.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "6a3b772d5ccd6021235cd74847189bb8ff31bdc6d320af397196037a5bce1f5c"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0006.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4c5d711a23f58cb1105a35486075ae7a80daa0288e7bedd9d935198e967c2fb1"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0006.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ba9a0ca1a092f3e83a708bf6c5d066e4016957498fbbd29e86ed328027dc2e21"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0008.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0008.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "1c1492e9822130792cf3329580caf661af36eab8406b2668ad80ae4217245bdd"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0009.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0009.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "c709d9bb78c666742c4b09052da9e0748013f9256a8ddc9d6e94b01834ad78bc"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0011.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0011.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "5e1f9f19afcea51243064bb85269cc658e2db9e8f4353f540fc225fa5384190e"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0011.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0011.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4d9cd966a5959ddea1321e2e6f171992da90738bb0ff054d930623eafe1261a6"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0012.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0012.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "22a21952e664c7c227e923f5436fc18ed68f8cfd9fd56264a06cd9b98e54b08b"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0013.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0013.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b30288360da2316c8409c0fe58f117ada1142fbe3a7b9fac86771765c35fe364"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0014.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0014.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "30ca2b773114889cb3a4c5120eafd339ac5762a11a2c2de0201d1cdd24a53c8b"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0014.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0014.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "9026700bd90b0143a7dcb944eb286e874c1bbadd8694253d2d5655d7e0d646da"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0015.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0015.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "c5381e95d0ff01fb8439bc4be8965d24ed54117df0875de15f19197e769920df"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0017.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0017.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "55ccd77f171e5023bad7eb8ae988b5e4108465d781ca22695a37360aa54edded"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0018.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0018.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2c1bd54a9a9334b7350a50543943761f8916a97db6addbb87aec388c6dc96ad8"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0018.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0018.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4c5a6fb1d4939be35a8c7f5bd6158dd7314f27aa8afe0d3eee56435f419f4a87"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0019.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0019.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3c8bb1d8b4a0bb2a00a9375e4bf47f82245cbe3af71db1c3535a02e70f014c87"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0020.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0020.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e03d0a7f8864447bc926181c007ef4d983ade0b226d00ea609d4a8bab1df9229"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0021.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "fd7f3a65ba22176870e3746e3e0796293d03948f8cd81597c6acb7aa3e4a273a"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0021.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b36a4b116584679bc25e4d9ebd0f160d03e9d17b3a3387965cc6ba8ee2a863af"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0022.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7bc12addce50985e44a5c6f6ac5b1b29510be1092566dd5c439ccba51e2760ab"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0023.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0023.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "34d467981bf6f53e7471886b8d6e131307c72ecc7064ddf91f0c42c8adfde38b"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0024.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0024.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d3156b5b5894f3ac126d4f1dc7afd03a530c64876fc97dde51630b908de90c15"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0024.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0024.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "89f71a3adb5f22b67b30929fa5fcd19e92124789c7ffa12ae904d62f99ccabc3"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0025.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0025.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e8ef8589586a8ba872506f1bc33c0d1233cdeb4f7f817f2b599e47ce3da969d8"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0026.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0026.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0742b82d401f5c7a9e72e87ed7fac191443cdba01f086e5d1a744233b495d927"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0027.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0027.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "30b22370fcee1571b794b49432434c5250e450b8de63d59de351cdac35f856d1"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0027.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0027.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3bd0195371565619114a950c2dcd18302456ff6bb0a2e15feee9d74138f328fc"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0028.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0028.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "432cd4541318347572ba815295a2abc09d0b34e7920ccb62f1997f7f604c6d15"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0029.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0029.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f4da58034e7fc89829949f7980c0ed6ff05b10e2d4ca33c50537fe9a683e05b7"
+    },
+    {
+      "file": "guide_20261017T111511Z_b157874e_0030.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/guided/images/0030.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "8823e38ad5bafc8166fad16c70b85523cb05ef3060618c4a094abf88161c9429"
+    },
+    {
+      "file": "full_20261017T111511Z_b157874e_0030.jpg",
+      "split": "train",
+      "group": "20261017T111511Z_b157874e",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/0030.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "c406ba37e2e5354452e8526835c40afc6116b674b6fdfeee061ef9888c7e68fe"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0001.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "8ccd0a625ef4c808306f93b607915ce66f9fd9f645ffde762ae369f9930028fe"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0001.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b38b7b9232f884888ecdd23da5f194ac3f619ff020889cb8e1271328100c9a7d"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0002.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0002.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "a580bd431af24990a0524fa16df7ef254cf26a108c5bde55071404dc215dafed"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0005.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0005.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "1d5093392e020d738f2bc214815cc5263e51e13996164cc19a121d2debcd3ace"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0006.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b31076e6373df037d4ac93e6f9517d8e2ef508536df24e1907ddcfb23ffdd879"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0006.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4677a22636d2f8cc4427867fdca90166b2f2bcd00e051393e91495f5533e133d"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0007.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0007.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0d051824f76ad1c6b495ba411fec2521a4a1e251569c4ce582f67ac0905277c7"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0008.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0008.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "9dedd5549a2e547f1984b02834ea5931112423e090304cc136d96fe896ca2a93"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0009.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0009.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2f3ce8207ce37124792a70f771d6ac7cb041fceb839bb4cead786fa62515a0b6"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0009.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0009.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "06f2ee04a9d13d8ab655af289f4e1ddde17283b709419ac772e6f01cb7f53f7c"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0010.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0010.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3e9cefa87404f04e995b61808f18b58da8eecceec52ecd0a8c5f2ec10c073590"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0012.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0012.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "961b7b521b428038b4a36ba9cceb7dc2e5dc23677513725feb9b0238bdb8aada"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0014.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0014.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "cd4d6f23777da4df98f942bb5d4d44944da4fa0aab45c1c8850a6b0a241de18a"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0014.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0014.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "5ddad2e84c3ff8c4c91ed22ca6d453cc6078c0101623327dc82c7a2adbc3d791"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0015.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0015.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "462b3fe54b7949d0fd567ef199b958c2023f276c52d7df239d1320dbf6a6b144"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0020.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0020.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "836209bb44aab63abf5a25bd8c09adbae398ba21c214916b2452cddcf0dc5b0d"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0021.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "39be0b7ab7a83e952c21caba4e8b07dbf55fc8047d3095af76bce7730c8fa695"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0021.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3d999267cabd35a25e19ef9105bd3908b2bc9ddde854938552b612fcba126829"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0022.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2a61dcf0a3537ddef732f212a36a6c2b46a4b0f275fad02ef7da51052a0d8c31"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0024.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0024.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "032e7e283008ae00ca5475a0ee83c84c9700e17fadc5f0e79145a638da82b00d"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0025.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0025.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f1a7042548905a07564a013fa0438bf540815c46169fff743a94d6c6515faa7f"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0025.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0025.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "76d79c7a6f2adaeddd112439eb93f29cecc6fdc0dd2b1e2493f4baf73fa0c386"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0026.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0026.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "eae46632669945964e4a8ac32a982f4cdb5cffd104a99168b298135e1cc173ca"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0028.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0028.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "fa51b490157df29e68b260226000320bec3ba11b64ee00795e8999dd03796a87"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0029.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0029.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "17a6c71642dc66575f0e8cb224f03df57fb65ffbf76946e2c46af03cf25b1080"
+    },
+    {
+      "file": "full_20261017T111906Z_d9a63366_0029.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/0029.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f9be47a8ca61c1e31d3fa9866087c22c943d86afffc2940d3597cff8f7f1bf3a"
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0030.jpg",
+      "split": "train",
+      "group": "20261017T111906Z_d9a63366",
+      "source": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/guided/images/0030.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "841e618107aa37349f005d3f8401f431955413f1ec0cfdbe74c56e65d1527c4a"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0001.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "9eefbc355aacbd4c5800b5d582a8a0722e269c99f3f010594602068799c308df"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0001.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0001.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "603a85a6e48d82e72aaa78dabfdadb1ee4afc90dafe7ee7bb7a0a05177f5e431"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0002.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0002.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "07f26ae6986b21e114c4fccf68c64dc6543bcb9d392a9a8d4c18d20a5b191c21"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0003.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0003.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "975ac92c881a09e745b580186248fabd285445a09670373c9bcf0dd6bef02ed2"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0004.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0004.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "431e20b9659b4f7541c14bea6d85cbc56c803bdddef7134bba536298d54300ee"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0004.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0004.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "9fb1e65c8dbf42afbb0858b88def14ac5b856c8e779c2c63a381d5fd333bec32"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0005.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0005.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "6a33b0abe4a38ed14626e1980c640adbfe6ec1b7cd18f7fb643ff7021e3b2b46"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0006.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0006.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "7e60f887d3b6ebeb9b5eb138c1e65ac92b006a7994e17b4f02a125736930bcb9"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0007.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0007.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "ea390bddbad2f491dde9f21919f9ab59dc21055531e901033fdf020844b8574e"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0007.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0007.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "3c30341bff10bee352141c2f4291c9940bc1a17efbbc807120fd912a42daf7e8"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0008.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0008.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "003fe638fa76f6d17ba100640c93968387718114fb35f51192b72756322f10fb"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0009.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0009.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "9d910610de25e628ca430b32e43553055e1c54c36371914f55ad036c879c0202"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0010.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0010.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "f5e81d85b7bcfaf46c71d14e877a61f24c55f83d46bb0140b1bdc17f8c4aadba"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0010.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0010.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "033719b4ca6aae018787100b2ec0038f73bb7a271b796b71a10fb7e78456bd73"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0011.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0011.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "bd1c036eba2503c1044f30581303916b08ae57732d860b1ba43f48b80df9774b"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0012.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0012.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "f8e29e221565c37607011d239c5647644014924dc6a1d3e8f540f4e73ca5d034"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0013.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0013.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "946993652464f63e6d39b34f6e6fb82cb68bac38d1e356f69499a9ca606f8396"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0013.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0013.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "da3d306135aa87cd8653356c030cdd0f51a985c17b142b2b90f104a184e53a73"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0014.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0014.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "c793e92aab87d7a5cd2ae75b8aad2c37154173240d7e69b2cd5913ba63d4f5b8"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0015.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0015.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "85ad33c4d88db8079ca0b0cfa0eb6721ca8b28154b2d2c2fae3151c3f75915dc"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0016.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0016.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "7a9e15d0685d35de70a28638f701056b27f9aa349fc69392c3fc72714c43e1a7"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0016.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0016.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "3017e811e86a45d7d0cf6f2ede9829b06fb1316ef743a0c0b7c03502a9e7965e"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0017.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0017.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "dd24de7bdea32ca1cc9c8461edfbecf1cc2075f35554a82dacb7e44dcda31616"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0018.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0018.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "00195dbf025cb2ba4c35e468f650a321e335e973f92a40239b2f20a66a28f9ec"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0019.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0019.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "bf101ea37d57ad0cafd2012ac371eaccffbfcce002c4b2a2d3b87bd046e95290"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0019.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0019.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "2bc9a2fe1d83f571bdec6575d26aa182e86bd8a916184d60ba9d530b6ceaa1b6"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0020.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0020.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "5c7293d1c549ede4e50e6d6a971aabb9298c4f01771a4520a2628b3fba659592"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0021.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0021.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "0338cc3b10ce96bc8f83b3b9889e41847a7f50bdf1ba2ac5576e54510af8b0bb"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0022.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "b9d5f6f35dcd6e506d8928e35d414092afac89f85af2330972440c4a3539c0cc"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0022.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0022.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "fd8f7b4ef44fdbcb4f4c74ff275b40a97bfa79107a6a871d862211bc44021706"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0023.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0023.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "74ada541f863d20c372dcac58abcf702c2430ee7a37f8ea5efdc7b1582b36735"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0024.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0024.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "d675fbbbae22c687f6b117206356afe3c8fb0f4c202ae0003f08559133677212"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0025.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0025.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "7a7e5ed5a8113d34edf94dae595f6e10a0262c62ec8c86618b280c06cfb5a555"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0025.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0025.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "07502fbe44c94014acec2600497ed82606e8cca17a0bec3ca5f6be0a73d5d37d"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0026.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0026.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "e573dcadc202858da2b5076f465cf65bccc50093e842251b439cff37a0026d5e"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0027.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0027.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "4fc231b51d4c3f88037638fd3e50d9ca8adee9449cf345ec8a8a99b7044966b1"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0028.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0028.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "c39c2645c3e569bfe656cfd2ec47dc80e304237a7685ef3e0a6f22a4c4975494"
+    },
+    {
+      "file": "full_20261017T112433Z_ee56166d_0028.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/0028.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "55b6f6af96ddafc0679fafa26964a1902cd7121f6e53f46ea16ab4d16f05f6f9"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0029.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0029.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "88b4cb6fec99443b3792bab0d64491be0de8d0b0ecdaa21e223ddea6f9694975"
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0030.jpg",
+      "split": "train",
+      "group": "20261017T112433Z_ee56166d",
+      "source": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/guided/images/0030.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "3996563144b7996460010468ad864dca734e897cffd073dde3929ad0ceb5373f"
+    },
+    {
+      "file": "earlier_0002.jpg",
+      "split": "train",
+      "group": "earlier_training:0002",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0002.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "ca4c0472830b5122caf2ad097c1655472950716660b5292b2490c9d9327b3dd9"
+    },
+    {
+      "file": "earlier_0003.jpg",
+      "split": "train",
+      "group": "earlier_training:0003",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0003.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "9b58ad56c49b2083cc9cec173959f8084e3b9576a6554326757fc786150424dd"
+    },
+    {
+      "file": "earlier_0004.jpg",
+      "split": "train",
+      "group": "earlier_training:0004",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0004.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "b5e3a98177e0810165979360f2db0f57c62ab4fc535fb7d89dd2353e3c79a3f9"
+    },
+    {
+      "file": "earlier_0005.jpg",
+      "split": "train",
+      "group": "earlier_training:0005",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0005.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "f70028d06028f0f1c0402a8b8732f0a2ad7e07e011557f631b036b226384748f"
+    },
+    {
+      "file": "earlier_0006.jpg",
+      "split": "train",
+      "group": "earlier_training:0006",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0006.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "cc43a7c2ef4b7f8184b31c0cf560ae21ed9cabfd9009ccbd96a6a5137dbfb69f"
+    },
+    {
+      "file": "earlier_0007.jpg",
+      "split": "train",
+      "group": "earlier_training:0007",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0007.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "6e89e7eb757145ee4e30c626ad6b2c66a708425752fc4a66fde9598d1c42cb01"
+    },
+    {
+      "file": "earlier_0008.jpg",
+      "split": "train",
+      "group": "earlier_training:0008",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0008.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "158c8c21c4ad6b56c1ceed751d3a95dedb8d989022365bbfd451dff85e91cde4"
+    },
+    {
+      "file": "earlier_0009.jpg",
+      "split": "train",
+      "group": "earlier_training:0009",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0009.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "6f8a6978c33dafa6b9b78f31977b1031ce3e1901d0ae4da044f4f305751bb934"
+    },
+    {
+      "file": "earlier_0011.jpg",
+      "split": "train",
+      "group": "earlier_training:0011",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0011.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "309e1bb69dcbde563a7c3222c7252f3273b750eb4c9d002f65a5ea514afede61"
+    },
+    {
+      "file": "earlier_0012.jpg",
+      "split": "train",
+      "group": "earlier_training:0012",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0012.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "b6a0cd85e65d978f2e1412e1d55fcf7ad40c8f8eb285a246c578332731d37659"
+    },
+    {
+      "file": "earlier_0013.jpg",
+      "split": "train",
+      "group": "earlier_training:0013",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0013.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "dc1ecfec647d58ba2c9df740771ba78ce28154eb9c7a91e2c79932e107e06cb3"
+    },
+    {
+      "file": "earlier_0014.jpg",
+      "split": "train",
+      "group": "earlier_training:0014",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0014.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "cf846787c3a0fc5399d6af1f75a5a8f50f5b3c42d517d298b195a01a2405761c"
+    },
+    {
+      "file": "earlier_0015.jpg",
+      "split": "train",
+      "group": "earlier_training:0015",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0015.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "db6178bc27507423c0749507af57fc34e24ca80d1b7d6ae67c944fa165644289"
+    },
+    {
+      "file": "earlier_0016.jpg",
+      "split": "train",
+      "group": "earlier_training:0016",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0016.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "07f7ab3e23264301ecd0edb92a74ef5ce4f2576770c7efaed0dc76b5177e2368"
+    },
+    {
+      "file": "earlier_0017.jpg",
+      "split": "train",
+      "group": "earlier_training:0017",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0017.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "e7ac58a16513e578b05fc824c391350f36f5485d7e896458c3374357bfdcda48"
+    },
+    {
+      "file": "earlier_0018.jpg",
+      "split": "train",
+      "group": "earlier_training:0018",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0018.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "c03060cb8f211bf469b28e72d7c0553776294bc21cac694445e4f79ef4024c86"
+    },
+    {
+      "file": "earlier_0019.jpg",
+      "split": "train",
+      "group": "earlier_training:0019",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0019.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "eeb0f3f0f27aaf25f83c0ab3f02f79a28ecd1559bc5862b24e9ec2b955240cb6"
+    },
+    {
+      "file": "earlier_0031.jpg",
+      "split": "train",
+      "group": "earlier_training:0031",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0031.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "1b6233adf82e58ce831cda33aac3399cffa11fa8b0309162e9eb8dea3fa5f80f"
+    },
+    {
+      "file": "earlier_0032.jpg",
+      "split": "train",
+      "group": "earlier_training:0032",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0032.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "ba071e8213b888ff4b8e56b0cc20a4bde2d15b6ea2aaf8ecb1d2baad33990513"
+    },
+    {
+      "file": "earlier_0033.jpg",
+      "split": "train",
+      "group": "earlier_training:0033",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0033.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "f3773666bfa61d85fe78db42f42f9043740d94e38a0865180048814d0a477728"
+    },
+    {
+      "file": "earlier_0034.jpg",
+      "split": "train",
+      "group": "earlier_training:0034",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0034.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "44d33dedf65b3975e6f5d1cf4783ed34ebf412e5b1b609ae2621dcf7370037a0"
+    },
+    {
+      "file": "earlier_0035.jpg",
+      "split": "train",
+      "group": "earlier_training:0035",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0035.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "fbfc5da827c5eddfbc0c63db9a6091b683ac6fca58de483ab4b7f2944b8cd4e5"
+    },
+    {
+      "file": "earlier_0038.jpg",
+      "split": "train",
+      "group": "earlier_training:0038",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0038.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "8bf5012197a8773d2a06cfc4378b1980cb6dea6d2acfd9e44e58c8ad120c0ec0"
+    },
+    {
+      "file": "earlier_0039.jpg",
+      "split": "train",
+      "group": "earlier_training:0039",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0039.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "49e4699521cf58ee636d32e2f6720f8b014b7ccf33a1c037be2d08f11077e0b3"
+    },
+    {
+      "file": "earlier_0040.jpg",
+      "split": "train",
+      "group": "earlier_training:0040",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0040.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "1e5b099e6a9919124bdbb350e2f9d0cd7e8766d29ab77eab943e497af300db03"
+    },
+    {
+      "file": "earlier_0041.jpg",
+      "split": "train",
+      "group": "earlier_training:0041",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0041.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "84c5320332f106aa7cb2dc837bc6d992343997bc1e1fa059ba4992780df50f49"
+    },
+    {
+      "file": "earlier_0042.jpg",
+      "split": "train",
+      "group": "earlier_training:0042",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0042.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "46144d4c95cbb74585c3f8c3fa5a36028c2f815951e117fd310a2519b4baf1ce"
+    },
+    {
+      "file": "earlier_0043.jpg",
+      "split": "train",
+      "group": "earlier_training:0043",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0043.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "bdb55ab0c45c8d918825a1f8529427e15a73ceb94f78701279b9bd7d55904093"
+    },
+    {
+      "file": "earlier_0044.jpg",
+      "split": "train",
+      "group": "earlier_training:0044",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0044.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "c66f5a029327a5cbe1e456f198be3726b4d2ff751bd19443c1d9bbf3f4fbbbf4"
+    },
+    {
+      "file": "earlier_0045.jpg",
+      "split": "train",
+      "group": "earlier_training:0045",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0045.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "4cc4e136a6ddec1ba1a1a512a19e86361994d11fa66f527aa85dbb4d2a188c2c"
+    },
+    {
+      "file": "earlier_0056.jpg",
+      "split": "train",
+      "group": "earlier_training:0056",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0056.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "b7d0ec6abec5f642166edf805b302b0d8f6394626b9438c54ebff969927a2bbd"
+    },
+    {
+      "file": "earlier_0058.jpg",
+      "split": "train",
+      "group": "earlier_training:0058",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0058.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "5e68c4103914d2ca9757cc3c5a5f5f6ebdfdaa5db8d6b6cc0d0b5b0431080038"
+    },
+    {
+      "file": "earlier_0059.jpg",
+      "split": "train",
+      "group": "earlier_training:0059",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0059.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "a8a05ac792b5ea46a9798f3bf5cf1fe0a165186ba6b3d9950a9ca7c48a0e1c1e"
+    },
+    {
+      "file": "earlier_0063.jpg",
+      "split": "train",
+      "group": "earlier_training:0063",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0063.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "fd57c866e75f6a8f2b9083d7d432282a32e379d6b77d929aad3ffc82db62c2d8"
+    },
+    {
+      "file": "earlier_0064.jpg",
+      "split": "train",
+      "group": "earlier_training:0064",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0064.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "0540062f45747091ed9adcae206ed5f9e1d6e8e2417ae431b6bb11d1554fd271"
+    },
+    {
+      "file": "earlier_0068.jpg",
+      "split": "train",
+      "group": "earlier_training:0068",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0068.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "28888b51bc28600f854564d0dff4ffaa2be01f7612985620e6ffc529ce49d746"
+    },
+    {
+      "file": "earlier_0069.jpg",
+      "split": "train",
+      "group": "earlier_training:0069",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0069.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "fb941f0cf68129ed9f3a206659e20c71a32e6c5f5e8d52f6d75de7ee2a0b4946"
+    },
+    {
+      "file": "earlier_0071.jpg",
+      "split": "train",
+      "group": "earlier_training:0071",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0071.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "d9ec4f063360176cd933edc2263f2a2585f8383e17c5e0836250f66c1481428b"
+    },
+    {
+      "file": "earlier_0076.jpg",
+      "split": "train",
+      "group": "earlier_training:0076",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0076.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "51441af6e4aa3a4be80d9e2c3fefaf1c93366b1da4c2d34209060167b491092b"
+    },
+    {
+      "file": "earlier_0079.jpg",
+      "split": "train",
+      "group": "earlier_training:0079",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/0079.jpg",
+      "guided_crop": true,
+      "pill_count": 1,
+      "sha256": "a153bb070417e5d2760c6482f5e1fd617974b5a1354b9b53788f687c87646c60"
+    },
+    {
+      "file": "earlier_negative_left_0003.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0003",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0003.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "8838d4f97518c6490f9d326ac9f1ba4ce5988624ee52eb586f91a3c3ec347e93"
+    },
+    {
+      "file": "earlier_negative_left_0006.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0006",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0006.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "e9df093ebadcaa4d3682f34c7369e717425f84bc3e04595bbe270f5a77c1aa89"
+    },
+    {
+      "file": "earlier_negative_left_0009.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0009",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0009.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "35d77747bcd191cf78ae92af74301fa49c72e361f0de6cbe488aa075b305c754"
+    },
+    {
+      "file": "earlier_negative_left_0013.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0013",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0013.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "fd76ce1b410eb532a1a7fa36c77848b72d61cdb5d9600c1c7d65562fe81b5cbd"
+    },
+    {
+      "file": "earlier_negative_left_0016.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0016",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0016.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "691d072ec3cd83ad1152457e7dba9b50f6028e8e6772017b8ca2687dc401dd59"
+    },
+    {
+      "file": "earlier_negative_left_0019.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0019",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0019.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "dd035422498253eb610a266256197ad2f2eb107b7532601ced98bd4a8948d2ac"
+    },
+    {
+      "file": "earlier_negative_left_0022.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0022",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0022.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "6d0a12cc515aa36268048f289a5a519be76835e74c0d1b40abffcb66e7317e70"
+    },
+    {
+      "file": "earlier_negative_left_0025.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0025",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0025.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "a78d4865521608987d532e5ec2e513fc06352af22b56beb3b1c9a062d4bdfdb0"
+    },
+    {
+      "file": "earlier_negative_left_0028.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0028",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0028.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "a6c362bc224578c3f63479382637a3b848b2d2659e25e2dc58940b29ee3a0f3f"
+    },
+    {
+      "file": "earlier_negative_left_0032.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0032",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0032.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "ecd33f1bdaab0f2ed635fe73c06a8958a0d2c6c4ae459c70439bbe1dd3638168"
+    },
+    {
+      "file": "earlier_negative_left_0035.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0035",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0035.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "7d0048a9888423bd4f75a78639603c02378591c7fb3c4a7e6ffbfeb9512747ac"
+    },
+    {
+      "file": "earlier_negative_left_0039.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0039",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0039.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "b5b2131b57c262fdd8ba7fba9d0f43990acf412676aa5eefc850b7aff642b0d2"
+    },
+    {
+      "file": "earlier_negative_left_0042.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0042",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0042.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "c99533450f009edb559028584177d2f514dfca4d023ad2bfd9a194825681b405"
+    },
+    {
+      "file": "earlier_negative_left_0045.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0045",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0045.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "7cc21973334f76b12f5a1664a500041246fa3917b2e12ed908d23068e512c02d"
+    },
+    {
+      "file": "earlier_negative_left_0058.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0058",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0058.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "debbe67c8137d518a3ae57dd142c52312c82eda71bf8297ed801c8151343f654"
+    },
+    {
+      "file": "earlier_negative_left_0062.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0062",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0062.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "a1613c5dee9bbdfccd103da61a0b5c85478fe0153c0fa82c3d97447ad94dd433"
+    },
+    {
+      "file": "earlier_negative_left_0065.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0065",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0065.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "4224794321ca6e744d58a0df965d33a8dbcd4e3f7db90a77a6bf2224b5e77509"
+    },
+    {
+      "file": "earlier_negative_left_0069.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0069",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0069.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "55955a2e5102f7beb94390f0a286e4146bc20a1eb496eee0f2796f5b712b8cc8"
+    },
+    {
+      "file": "earlier_negative_left_0073.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0073",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0073.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "1d5421f12ec935e99ec7d80643f805afbcddc08b2674c92bc615af997e6d2c76"
+    },
+    {
+      "file": "earlier_negative_left_0079.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0079",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0079.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "f5d624cc99d1860fba9f50eaf069b73ec41075e1a8e0293153b2525a55760b99"
+    },
+    {
+      "file": "earlier_negative_left_0082.jpg",
+      "split": "train",
+      "group": "earlier_training:negative_left_0082",
+      "source": "/home/admin/smartpill/camera/datasets/user_pills_corrective/images/train/negative_left_0082.jpg",
+      "guided_crop": true,
+      "pill_count": 0,
+      "sha256": "77f3a2120c103c4fba446b10aaacf96d5e1ee90382cbfc5a28a1641611db2534"
+    },
+    {
+      "file": "clean_IMG_20261017_170515.jpg",
+      "split": "train",
+      "group": "phone:119481861",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170515.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "9bee8ffe96b99fa5cdfcb09b003b2762f5168dbfd46ddda946a6041d256a29e4"
+    },
+    {
+      "file": "clean_IMG_20261017_170600.jpg",
+      "split": "train",
+      "group": "phone:119481864",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170600.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d058787a006e43a88d2ac050ce58bb79ff290f02ba7f46a87ae5a0edb54b53ae"
+    },
+    {
+      "file": "clean_IMG_20261017_170726.jpg",
+      "split": "train",
+      "group": "phone:119481869",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170726.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0a1189337d83f38b8ce91466e584f953f928d202402e3f6e6bc829d2cea7d420"
+    },
+    {
+      "file": "clean_IMG_20261017_170730.jpg",
+      "split": "train",
+      "group": "phone:119481870",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170730.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ee61b7381c0f3eb1472d47c80afcb6d62fb2f155732e9ff2707274e6b7f13811"
+    },
+    {
+      "file": "clean_IMG_20261017_170815.jpg",
+      "split": "train",
+      "group": "phone:119481873",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170815.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "358d340f5486b68de38d7ca482b1a8c0b4258d6c493c5fac6791f7d932cbe07d"
+    },
+    {
+      "file": "clean_IMG_20261017_170910.jpg",
+      "split": "train",
+      "group": "phone:119481876",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170910.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ed1190aec8f2fe30d2b682adcb105c8641365c45cfa56edb64790c41f9502ee3"
+    },
+    {
+      "file": "clean_IMG_20261017_170917.jpg",
+      "split": "train",
+      "group": "phone:119481877",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_170917.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "c80954bd63ca942384f9084b097be5e5130c0e7b0bc220edc413bf39d90ae55b"
+    },
+    {
+      "file": "clean_IMG_20261017_171114.jpg",
+      "split": "train",
+      "group": "phone:119481884",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171114.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "a4443b588a0510f81142e9813092e0ed31cff0a5003496b362b2c993461ea126"
+    },
+    {
+      "file": "clean_IMG_20261017_171115.jpg",
+      "split": "train",
+      "group": "phone:119481885",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171115.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "337f8c56434eb05082e8bbb7f58ef7dc24bab14423736cbc0fa655ff1a2325d8"
+    },
+    {
+      "file": "clean_IMG_20261017_171130.jpg",
+      "split": "train",
+      "group": "phone:119481886",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171130.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "c62e11796a739d6e561acf91fbfd0ac47f52304d9146367ff0b76c7570e93d80"
+    },
+    {
+      "file": "clean_IMG_20261017_171152.jpg",
+      "split": "train",
+      "group": "phone:119481887",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171152.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "13d6a958633267af5fa0d9049d3c884c90968a6ab9010672b9c45fbe02813f4f"
+    },
+    {
+      "file": "clean_IMG_20261017_171316.jpg",
+      "split": "train",
+      "group": "phone:119481893",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171316.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "17dd19e5c68169e9dbece4c4c054617eb5cd5e41495130d322ace37d78440242"
+    },
+    {
+      "file": "clean_IMG_20261017_171334.jpg",
+      "split": "train",
+      "group": "phone:119481894",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171334.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "838ffe54eea6baf03466f64acf02d0941e75507c16bf8e7a5f0c091b15f29883"
+    },
+    {
+      "file": "clean_IMG_20261017_171430.jpg",
+      "split": "train",
+      "group": "phone:119481898",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171430.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "a3119210d8fb3e0087f77364269c708101a90b7e8794992d26f1a0798a20fab1"
+    },
+    {
+      "file": "clean_IMG_20261017_171446.jpg",
+      "split": "train",
+      "group": "phone:119481899",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171446.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "65167d9ae8c1c87a4cb7aa76f80716f369a7d9a21cf6b3a69c2140094c15d3f0"
+    },
+    {
+      "file": "clean_IMG_20261017_171555.jpg",
+      "split": "train",
+      "group": "phone:119481903",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171555.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "02d2aa7ad905bca9112c7ff53c12b7090ba2d66bc9de367361030397dba36833"
+    },
+    {
+      "file": "clean_IMG_20261017_171600.jpg",
+      "split": "train",
+      "group": "phone:119481904",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_171600.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "56a7027d970cfaabcdf8bf3e564bd6c3f0ec69cda5897a69f580c5db63684f89"
+    },
+    {
+      "file": "clean_IMG_20261017_172108.jpg",
+      "split": "train",
+      "group": "phone:119481924",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172108.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b9b7583ecf0339851c436bc7f973d6677b362e3e78439469bd340b3afd226d3a"
+    },
+    {
+      "file": "clean_IMG_20261017_172118.jpg",
+      "split": "train",
+      "group": "phone:119481925",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172118.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "1d5c76f716c53704b0d11d439beb171754602f9ec3360e37b309d96035a79d6b"
+    },
+    {
+      "file": "clean_IMG_20261017_172211.jpg",
+      "split": "train",
+      "group": "phone:119481928",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172211.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "7a7578a40a6cfdd8fa5a1f7871d7c93b3b0f80b554968ae14cd52e03f0c21627"
+    },
+    {
+      "file": "clean_IMG_20261017_172215.jpg",
+      "split": "train",
+      "group": "phone:119481929",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172215.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "90289b9f9bb971a4371c537144ea9069133d946466f42cfe8cfe4d7bd33a833a"
+    },
+    {
+      "file": "clean_IMG_20261017_172256.jpg",
+      "split": "train",
+      "group": "phone:119481931",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172256.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3967e68e7dbaff5438f2273d28c1b6bf1995d18f16813898d601a4ebdaad2031"
+    },
+    {
+      "file": "clean_IMG_20261017_172300.jpg",
+      "split": "train",
+      "group": "phone:119481932",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172300.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "442d5dbe583483b7b8823aacef42b23c7fdbccb77918d73c0df1ef81d2be5ebb"
+    },
+    {
+      "file": "clean_IMG_20261017_172316.jpg",
+      "split": "train",
+      "group": "phone:119481933",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/train/IMG_20261017_172316.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "a5baf07b99c888f5ba1d8272740ce74571cb969e26aa86a5c175b0905118b2bd"
+    },
+    {
+      "file": "clean_IMG_20261017_170545.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170545",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170545.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "6ec7c5ea966834e751b92163e159cab7f82e9bd70008fcec9ee180a4286cbfeb"
+    },
+    {
+      "file": "clean_IMG_20261017_170547.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170547",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170547.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e40bab9a793b307c41af8929b00931aabee28f53b5bc6235017ec3ab73f4a822"
+    },
+    {
+      "file": "clean_IMG_20261017_170549.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170549",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170549.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "5acbcf20282bafc08ba172f7d855ca8423278914108a47d3e649bf07e1865d88"
+    },
+    {
+      "file": "clean_IMG_20261017_170551.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170551",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170551.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "da36bd083e2cc81dbbdec00c6b7121db9393db640779f0d1305c0b6650feccc8"
+    },
+    {
+      "file": "clean_IMG_20261017_170553.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170553",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170553.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f5081c02c2afeca118ce26ca8802b51d3b7f6d90cb6c4379f7cf6e7141eba16e"
+    },
+    {
+      "file": "clean_IMG_20261017_170556.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170556",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170556.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ba66170f1359af8eab19d30ef5a05d27124064aa5690b80fc1aab8677ca597ba"
+    },
+    {
+      "file": "clean_IMG_20261017_170558.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170558",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170558.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d754186579004cf051bee0e550912ea83e7cde473a39eb252dc4da59bdacaaa3"
+    },
+    {
+      "file": "clean_IMG_20261017_170801.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170801",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170801.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "6f27575676b1dc7efc5947856681f6107f61eac1ae7e8dfd28de213e5f2d61dc"
+    },
+    {
+      "file": "clean_IMG_20261017_170804.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170804",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170804.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "bf85f58ee0677c86fee0b197bbe958827408980448a7bc06abb47375f45ea874"
+    },
+    {
+      "file": "clean_IMG_20261017_170810.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170810",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170810.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "e219452751a0ec65fbace94afedf1aadf7dbd5506f11750fe1b4d085df4a2f67"
+    },
+    {
+      "file": "clean_IMG_20261017_170812.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170812",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170812.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "89fbe38699ba0ccec4693dc937a589985ca18f9b9cb7288198408d0b81503019"
+    },
+    {
+      "file": "clean_IMG_20261017_170933.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170933",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170933.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4cd6d48169b8c8aada0b8a6990999be9b90549b127b05ea8d42d8cea582f0377"
+    },
+    {
+      "file": "clean_IMG_20261017_170933_1.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170933_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170933_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "afaef6b9649de9419c7a15cbbff5bb81f7d113efebb1ff8b5c080c9e66b12a73"
+    },
+    {
+      "file": "clean_IMG_20261017_170934.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170934",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170934.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "823c2619a7cb8137b2a4637f29e9ab9187c8ddfaa671911b4c0c12950f8aa9da"
+    },
+    {
+      "file": "clean_IMG_20261017_170934_1.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170934_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170934_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f2027874bbfaf6824b2d4f8ed05c4d9e404877f379d2f1ec4c316b05029469cd"
+    },
+    {
+      "file": "clean_IMG_20261017_170934_2.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170934_2",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170934_2.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "44354520302e427eea80cc3f7af1302dfa8da77beddece92f75e9d78a0f9fce5"
+    },
+    {
+      "file": "clean_IMG_20261017_170934_3.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170934_3",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170934_3.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "91bd4d33cde5a78bc10a7de8382e68da7a5223f5f73b97109be7e45d781e251b"
+    },
+    {
+      "file": "clean_IMG_20261017_170934_4.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170934_4",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170934_4.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "37827403caf1168993a46d65aafa91d59b7dbe4d7562c3043fd7b3c0102c05cb"
+    },
+    {
+      "file": "clean_IMG_20261017_170934_5.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170934_5",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170934_5.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ab8763ffee4d8f87080d6c20034176189b7b6646c1a47a8d31931a9140de569c"
+    },
+    {
+      "file": "clean_IMG_20261017_170935.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170935",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170935.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3aafc23ce357434cf725529cb5eb316d6792d62e9ff36b7228f7e855062c7f8e"
+    },
+    {
+      "file": "clean_IMG_20261017_170935_1.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170935_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170935_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "bdcf0623c28794ed7ffca5aa860d03ed22fa2621347ba64d5ddbc3daa556415a"
+    },
+    {
+      "file": "clean_IMG_20261017_170935_2.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170935_2",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170935_2.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2a26abfbee4f7df02964598fd28c7875fff1b9d48c82b81b4a9f03a9cf6836ac"
+    },
+    {
+      "file": "clean_IMG_20261017_170935_3.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170935_3",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170935_3.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3e7aaf42cdc0f109204098cb23377fc4756fec566acb09f7ddf3b4295e77e739"
+    },
+    {
+      "file": "clean_IMG_20261017_170938.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170938",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170938.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "5bd60d79571e595040cc1245f2bd679fe914b7026a166860bedfe67eecdfe42d"
+    },
+    {
+      "file": "clean_IMG_20261017_170938_1.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170938_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170938_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "df910236afb773e8b881bba2060a8d18b3a65830612683984d9b156eb9894495"
+    },
+    {
+      "file": "clean_IMG_20261017_170939.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "185028fe457301ec3be7f202d67f843e551b3c24abcb1aad69cc4406d54c90e1"
+    },
+    {
+      "file": "clean_IMG_20261017_170939_1.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ca320767dab061753b6f9927392b4ad842291accb721fce9e690691ac3422eae"
+    },
+    {
+      "file": "clean_IMG_20261017_170939_2.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939_2",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939_2.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3ee814f61f178542f1529ee02445ddede7f6e1c6fe3333e0d0798a94f8528fc5"
+    },
+    {
+      "file": "clean_IMG_20261017_170939_3.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939_3",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939_3.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "31b933b9298d98cf2f52b7977a8141dabff9277b74217820c0a0f84102dac491"
+    },
+    {
+      "file": "clean_IMG_20261017_170939_4.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939_4",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939_4.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "1f3ca3780a73b3df1af10805030a93eda6b59535bed89a6b88e786437ed83dbf"
+    },
+    {
+      "file": "clean_IMG_20261017_170939_5.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939_5",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939_5.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "13a9531fb4a1d19bf6b6fb056c1bbaccac758a3f5b7414095330ced2e46d79de"
+    },
+    {
+      "file": "clean_IMG_20261017_170939_6.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170939_6",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170939_6.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d9abf388178a724baba932c2b65002cbaa0d9b2e6cbdd52ce950bc92416ceb7c"
+    },
+    {
+      "file": "clean_IMG_20261017_170940.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170940",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170940.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "58c94f25e01f88550eb058a9badcd7adf390e8f3e0b9b1b2d59e8697549704a3"
+    },
+    {
+      "file": "clean_IMG_20261017_170942.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170942",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170942.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "95ad7a0244ec25ff90fc8c4569da97122b572dfaf0f7561275f3a1bf584eab42"
+    },
+    {
+      "file": "clean_IMG_20261017_170944.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170944",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170944.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b248da17f85483217add187b81399dd76a932bc97757b93553aab19c67112bbc"
+    },
+    {
+      "file": "clean_IMG_20261017_170947.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170947",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170947.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0f5c8d001a202c39be4be8c37a08ad7abbcad4d775782055d070418259a84f5f"
+    },
+    {
+      "file": "clean_IMG_20261017_170949.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170949",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170949.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "826627e68481c93ce37d2605fad38673e0f2e41715b9fd611029888ca4d5f8b4"
+    },
+    {
+      "file": "clean_IMG_20261017_170952.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170952",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170952.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3c83f3d5817cb7fe49d2cd95405efc620335842517cd9b5cab0b1082e39a2d26"
+    },
+    {
+      "file": "clean_IMG_20261017_170954.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170954",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170954.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "18009b016802147da8ecd73011fe11b84c6098cd71df02d586306f2de8683b99"
+    },
+    {
+      "file": "clean_IMG_20261017_170956.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_170956",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_170956.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "b122e79301e4a782afba93b0db89335caf576e932dfc909f7f87279de20d75ce"
+    },
+    {
+      "file": "clean_IMG_20261017_172231.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_172231",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_172231.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f03c9ef64ab3dba78d12d37ad171febcee5e53137ee8451d00dfad10d00a1ab0"
+    },
+    {
+      "file": "clean_IMG_20261017_172232.jpg",
+      "split": "val",
+      "group": "reserved_phone:IMG_20261017_172232",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/val/IMG_20261017_172232.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "8742dabddcb6dbf92bf99644b969a4310d2ca09afeee2f4cc4bf5febdc176685"
+    },
+    {
+      "file": "clean_IMG_20261017_170541.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170541",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170541.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "eeff5386c7385c74d2a48787e26b13883ec442a41435bf1e9ee3b2d454ea140c"
+    },
+    {
+      "file": "clean_IMG_20261017_170543.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170543",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170543.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d166a5848df448f36e89a5b9c3e541b88eb01af3eef585d35024c74bf17470a3"
+    },
+    {
+      "file": "clean_IMG_20261017_170745.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170745",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170745.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "1e9fb7b729c6b0fdf066b0e8a98bb062f91e7eaee8e6aa1aa8ce4f7c08a6230a"
+    },
+    {
+      "file": "clean_IMG_20261017_170747.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170747",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170747.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "28d2aa87ceadac652c055e6da9c9299fb5f3b4a8535d784b86432c5857aa307b"
+    },
+    {
+      "file": "clean_IMG_20261017_170749.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170749",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170749.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "87098fe7a25d7c8992cea92d106aa4561d8d29c70697eb83cda6e75278623502"
+    },
+    {
+      "file": "clean_IMG_20261017_170755.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170755",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170755.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "ae07fa58d03cb7a9258c1bfab2a02e2ecd6867578462b8a5b3f85edd318ac4ba"
+    },
+    {
+      "file": "clean_IMG_20261017_170757.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_170757",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_170757.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "0d404ebcba0f978d87f86a2c56ae7ae483cde78312cf367beb4d2a7d18481770"
+    },
+    {
+      "file": "clean_IMG_20261017_171038_1.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171038_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171038_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "48a99caf3b6a137ebbd905e50032604ecb5448bd34bde6112969f01ec51a32af"
+    },
+    {
+      "file": "clean_IMG_20261017_171038_2.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171038_2",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171038_2.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "8c3e478411b64130ffd4ade8a3ca3da5aabfe519f73cbf5aa93bff105680b445"
+    },
+    {
+      "file": "clean_IMG_20261017_171038_3.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171038_3",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171038_3.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "aa828b00d264174ddf5f316a216c1bb7d0634c4d6f459e1f1a5624ed6a1c4346"
+    },
+    {
+      "file": "clean_IMG_20261017_171038_4.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171038_4",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171038_4.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "2e253fb137c6193de3ab45a3197df1c9ff8938c40d93021d2b45d74c426e7575"
+    },
+    {
+      "file": "clean_IMG_20261017_171038_5.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171038_5",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171038_5.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f0c242acae97c2602c2e46a59126596ebdb6a95eb564740ea7bd96b403dad434"
+    },
+    {
+      "file": "clean_IMG_20261017_171038_6.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171038_6",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171038_6.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "c99d60937291d1e4c119d2bf5ccf87e9245762535d1dbde14ff99371f4ca4b50"
+    },
+    {
+      "file": "clean_IMG_20261017_171039.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171039",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171039.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "947e9dc404267f35aa4cfbc4a22032f5287f86139d6bac9131defccef2ec68e9"
+    },
+    {
+      "file": "clean_IMG_20261017_171039_1.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171039_1",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171039_1.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "226f21d9daf9c0f698ce0b03c790a19b53c4340da54552b609b9f6f9349d8ca3"
+    },
+    {
+      "file": "clean_IMG_20261017_171039_2.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171039_2",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171039_2.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "65202bc1758ea27241cae44897bae1305903f4dc8e18aa5c2b6f0b71001635ca"
+    },
+    {
+      "file": "clean_IMG_20261017_171039_3.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171039_3",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171039_3.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "000da51dff505ceb2f62d86043f6b1febf8bcf10bd6464ee433a62fea668cb58"
+    },
+    {
+      "file": "clean_IMG_20261017_171229.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_171229",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_171229.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3c1233399dc4751fd585dcb739eebb1ec69f07f575e7faf61d4a2e41070182f7"
+    },
+    {
+      "file": "clean_IMG_20261017_172130.jpg",
+      "split": "test",
+      "group": "reserved_phone:IMG_20261017_172130",
+      "source": "/home/admin/smartpill/camera/datasets/clean_pills_training/images/test/IMG_20261017_172130.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "64859fe23446aa4ed214c8bf2f102544c66bf0698a065242d99b960ce251e3b2"
+    },
+    {
+      "file": "hand_0051.jpg",
+      "split": "val",
+      "group": "earlier_validation:0051",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0051.jpg",
+      "guided_crop": false,
+      "pill_count": 0,
+      "sha256": "5baf5cb90b3ddbe4c2a84c73bc625a8723db654d5da889cf309397bf5d5f6962"
+    },
+    {
+      "file": "hand_0092.jpg",
+      "split": "val",
+      "group": "earlier_validation:0092",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0092.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "f4bd49af29b17f785e820e5bf520bd58c440c8729f6cd3685e760bee4b58370e"
+    },
+    {
+      "file": "hand_0094.jpg",
+      "split": "val",
+      "group": "earlier_validation:0094",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0094.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "37acbb2916e27d7f1ee1d728077c00f28df779af9575f7b585fdd51f3380e9f0"
+    },
+    {
+      "file": "hand_0095.jpg",
+      "split": "val",
+      "group": "earlier_validation:0095",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0095.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3f5d460350e871c1be305b46964a44df3415ebe7a601662660ab2851d64efa6e"
+    },
+    {
+      "file": "hand_0096.jpg",
+      "split": "val",
+      "group": "earlier_validation:0096",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0096.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "4464fd4ecab891a56cd0f9f961b7bd0f32974f5f9880db35f2144cb2df75c858"
+    },
+    {
+      "file": "hand_0098.jpg",
+      "split": "val",
+      "group": "earlier_validation:0098",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0098.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "aee53d631ac9a56aa62beac37dae4d76aa13aafb0287b860b175f9695e0c775e"
+    },
+    {
+      "file": "hand_0099.jpg",
+      "split": "val",
+      "group": "earlier_validation:0099",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0099.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "d5f0588caf325b005eb531f4346d53654da1987676945c4a1b237f59c19488b0"
+    },
+    {
+      "file": "hand_0100.jpg",
+      "split": "val",
+      "group": "earlier_validation:0100",
+      "source": "/home/admin/smartpill/camera/evaluations/hand_validation_center/images/0100.jpg",
+      "guided_crop": false,
+      "pill_count": 1,
+      "sha256": "3eba65595e868934e287d67725b11e196239df194a59ed448f148043577f2cb4"
+    }
+  ]
+}

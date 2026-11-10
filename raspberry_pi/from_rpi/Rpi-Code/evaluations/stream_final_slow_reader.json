@@ -1,0 +1,55 @@
+{
+  "url": "http://localhost:8080/stream",
+  "clients": [
+    {
+      "slow_reader": true,
+      "frames": 11,
+      "fps": 1.25,
+      "megabits_per_second": 0.151,
+      "mean_frame_age_ms": 2814.3,
+      "max_frame_age_ms": 4526.4,
+      "skipped_frames": 30,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 82,
+      "fps": 10.0,
+      "megabits_per_second": 1.181,
+      "mean_frame_age_ms": 21.1,
+      "max_frame_age_ms": 74.3,
+      "skipped_frames": 0,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 82,
+      "fps": 10.0,
+      "megabits_per_second": 1.181,
+      "mean_frame_age_ms": 21.1,
+      "max_frame_age_ms": 77.3,
+      "skipped_frames": 0,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 82,
+      "fps": 10.0,
+      "megabits_per_second": 1.181,
+      "mean_frame_age_ms": 21.1,
+      "max_frame_age_ms": 77.4,
+      "skipped_frames": 0,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 82,
+      "fps": 10.0,
+      "megabits_per_second": 1.181,
+      "mean_frame_age_ms": 21.3,
+      "max_frame_age_ms": 76.8,
+      "skipped_frames": 0,
+      "error": null
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
+import 'core/startup/app_bootstrap.dart';
 import 'features/auth/screens/splash_screen.dart';
 import 'features/auth/screens/auth_screen.dart';
 import 'features/auth/screens/signup_step1_screen.dart';
@@ -15,15 +16,26 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
 import 'features/dashboard/screens/caregiver_dashboard_screen.dart';
 import 'shared/widgets/smartdose_loading.dart';
+import 'shared/widgets/push_notification_session.dart';
 
-void main() async {
+void main() {
+  startSmartDose();
+}
+
+void startSmartDose({Future<void> Function()? initialize}) {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const ProviderScope(child: SmartDoseApp()));
+  runApp(ProviderScope(
+    child: AppBootstrap(
+      initialize: initialize ??
+          () async {
+            await Firebase.initializeApp(
+                options: DefaultFirebaseOptions.currentPlatform);
+          },
+      readyBuilder: (_) => const SmartDoseApp(),
+    ),
+  ));
 }
 // ── Route helpers ─────────────────────────────────────────────────────────────
-
-
 
 /// Fade — used for top-level auth transitions (splash, auth choice, login, dashboard)
 Route<T> _fadeRoute<T>(Widget page) {
@@ -79,12 +91,14 @@ class _RootNavigator extends StatefulWidget {
 class _RootNavigatorState extends State<_RootNavigator> {
   final _navKey = GlobalKey<NavigatorState>();
   final _auth = AuthService();
+  bool _checkingSession = false;
 
   NavigatorState get _nav => _navKey.currentState!;
 
   // ── Routing helpers ───────────────────────────────────────────────────────
 
   void _pushDashboard(String role, String name) {
+    if (!mounted || _navKey.currentState == null) return;
     final Widget dashboard = (role == 'caregiver')
         ? CaregiverHomeScreen(userName: name, onSignOut: _signOut)
         : PatientHomeScreen(userName: name, onSignOut: _signOut);
@@ -92,29 +106,54 @@ class _RootNavigatorState extends State<_RootNavigator> {
   }
 
   Future<void> _signOut() async {
-    await _auth.signOut();
-    _nav.pushAndRemoveUntil(_fadeRoute(_buildLogin()), (_) => false);
+    try {
+      await _auth.signOut();
+      if (!mounted) return;
+      _nav.pushAndRemoveUntil(_fadeRoute(_buildLogin()), (_) => false);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Could not sign out. Please try again.')));
+    }
   }
 
   /// Persistent Auth Check: Automatically skip login if user has an active session
   Future<void> _checkInitialAuthSession() async {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser != null) {
-      try {
-        final profile = await _auth.getUserProfile(currentUser.uid);
-        final name = profile?['name'] ?? currentUser.displayName ?? 'User';
-        final role = profile?['role'] ?? 'patient';
-        _pushDashboard(role, name);
-        return;
-      } catch (e) {
-        debugPrint('Error checking auth session: $e');
+    if (!mounted || _checkingSession) return;
+    _checkingSession = true;
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        if (!await _auth.shouldRestoreSession()) {
+          await _auth.signOut();
+          if (!mounted) return;
+          _nav.pushReplacement(_fadeRoute(_buildLogin()));
+          return;
+        }
+        final profile = await _auth.getUserProfile(currentUser.uid).timeout(
+              const Duration(seconds: 8),
+              onTimeout: () => null,
+            );
+        if (!mounted ||
+            FirebaseAuth.instance.currentUser?.uid != currentUser.uid) {
+          return;
+        }
+        if (profile != null) {
+          final name = profile['name'] ?? currentUser.displayName ?? 'User';
+          final role = profile['role'] ?? 'patient';
+          _pushDashboard(role, name);
+          return;
+        }
       }
+    } catch (error) {
+      debugPrint('Error checking auth session: $error');
+    } finally {
+      _checkingSession = false;
     }
-    _nav.pushReplacement(_fadeRoute(_buildLogin()));
+    if (mounted) _nav.pushReplacement(_fadeRoute(_buildLogin()));
   }
 
   // ── Screen builders ───────────────────────────────────────────────────────
-
 
   Widget _buildLogin({Key? key}) => AuthScreen(
         key: key,
@@ -133,28 +172,29 @@ class _RootNavigatorState extends State<_RootNavigator> {
         onBack: () => _nav.pop(),
       );
 
-
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    return NavigatorPopHandler(
-      onPopWithResult: (_) {
-        if (_navKey.currentState?.canPop() ?? false) {
-          _navKey.currentState?.pop();
-        }
-      },
-      child: Navigator(
-        key: _navKey,
-        onGenerateInitialRoutes: (_, __) => [
-          MaterialPageRoute(
-            builder: (_) => SplashScreen(
-              onFinish: _checkInitialAuthSession,
-            ),
+    return PushNotificationSession(
+        navigatorKey: _navKey,
+        child: NavigatorPopHandler(
+          onPopWithResult: (_) {
+            if (_navKey.currentState?.canPop() ?? false) {
+              _navKey.currentState?.pop();
+            }
+          },
+          child: Navigator(
+            key: _navKey,
+            onGenerateInitialRoutes: (_, __) => [
+              MaterialPageRoute(
+                builder: (_) => SplashScreen(
+                  onFinish: _checkInitialAuthSession,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        ));
   }
 }
 
@@ -230,19 +270,15 @@ class _SignupFlowState extends State<_SignupFlow>
   void _buildTweens() {
     const curve = Curves.easeInOutCubic;
     if (_isForward) {
-      _incomingSlide =
-          Tween(begin: const Offset(1.0, 0.0), end: Offset.zero)
-              .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
-      _outgoingSlide =
-          Tween(begin: Offset.zero, end: const Offset(-1.0, 0.0))
-              .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
+      _incomingSlide = Tween(begin: const Offset(1.0, 0.0), end: Offset.zero)
+          .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
+      _outgoingSlide = Tween(begin: Offset.zero, end: const Offset(-1.0, 0.0))
+          .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
     } else {
-      _incomingSlide =
-          Tween(begin: const Offset(-1.0, 0.0), end: Offset.zero)
-              .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
-      _outgoingSlide =
-          Tween(begin: Offset.zero, end: const Offset(1.0, 0.0))
-              .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
+      _incomingSlide = Tween(begin: const Offset(-1.0, 0.0), end: Offset.zero)
+          .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
+      _outgoingSlide = Tween(begin: Offset.zero, end: const Offset(1.0, 0.0))
+          .animate(CurvedAnimation(parent: _slideCtrl, curve: curve));
     }
   }
 
@@ -381,8 +417,7 @@ class _SignupFlowState extends State<_SignupFlow>
         onRegisterSubmit: _registerSubmit,
       );
 
-  Widget _buildSuccessScreen(String role, String name) =>
-      _SignupSuccessScreen(
+  Widget _buildSuccessScreen(String role, String name) => _SignupSuccessScreen(
         key: const ValueKey('success'),
         name: name,
         onContinue: () => widget.onSuccess(role, name),
@@ -403,7 +438,8 @@ class _SignupFlowState extends State<_SignupFlow>
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        backgroundColor: isDark ? const Color(0xFF121214) : const Color(0xFF005837),
+        backgroundColor:
+            isDark ? const Color(0xFF121214) : const Color(0xFF005837),
         body: Container(
           width: double.infinity,
           height: double.infinity,
@@ -432,315 +468,365 @@ class _SignupFlowState extends State<_SignupFlow>
                     stops: [0.0, 0.35, 0.70, 1.0],
                   ),
           ),
-            child: Stack(
-              children: [
-                // ── Background circles with centered icons ─────────────────────
-                // Sparkles — top-right large circle
-                Positioned(
-                  top: -20, right: -20,
-                  child: Container(
-                    width: 140, height: 140,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        LucideIcons.sparkles,
-                        size: 28,
-                        color: Colors.white.withValues(alpha: 0.5),
-                      ),
+          child: Stack(
+            children: [
+              // ── Background circles with centered icons ─────────────────────
+              // Sparkles — top-right large circle
+              Positioned(
+                top: -20,
+                right: -20,
+                child: Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      LucideIcons.sparkles,
+                      size: 28,
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ),
-                // ShieldCheck — left mid circle
-                Positioned(
-                  top: 60, left: -30,
-                  child: Container(
-                    width: 130, height: 130,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        LucideIcons.shieldCheck,
-                        size: 32,
-                        color: Colors.white.withValues(alpha: 0.5),
-                      ),
+              ),
+              // ShieldCheck — left mid circle
+              Positioned(
+                top: 60,
+                left: -30,
+                child: Container(
+                  width: 130,
+                  height: 130,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      LucideIcons.shieldCheck,
+                      size: 32,
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ),
-                // Pill — standalone smaller circle, right side
-                Positioned(
-                  top: 170, right: 10,
-                  child: Container(
-                    width: 110, height: 110,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.10),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        LucideIcons.pill,
-                        size: 24,
-                        color: Colors.white.withValues(alpha: 0.5),
-                      ),
+              ),
+              // Pill — standalone smaller circle, right side
+              Positioned(
+                top: 170,
+                right: 10,
+                child: Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      LucideIcons.pill,
+                      size: 24,
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ),
+              ),
 
-                // ── Main Content Layout ────────────────────────────────────
-                Column(
-                  children: [
-                    // Compact Hero (smaller = more card space)
-                    SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SizedBox(
-                                width: 80,
-                                height: 80,
-                                child: Image.asset(
-                                  'assets/Smart Dose Logo No Bg.png',
-                                  fit: BoxFit.contain,
+              // ── Main Content Layout ────────────────────────────────────
+              Column(
+                children: [
+                  // Compact Hero (smaller = more card space)
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 80,
+                              height: 80,
+                              child: Image.asset(
+                                'assets/Smart Dose Logo No Bg.png',
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                            Transform.translate(
+                              offset: const Offset(0, -8),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'SmartDose',
+                                    style: TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      letterSpacing: -0.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    'Your smart medication companion',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.90),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // White Card — taller
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E1E22) : Colors.white,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(36),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: isDark
+                                ? Colors.black.withValues(alpha: 0.4)
+                                : Colors.black12,
+                            blurRadius: 24,
+                            offset: const Offset(0, -6),
+                          ),
+                        ],
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: Column(
+                          children: [
+                            // ── Numbered Step Indicator (fixed, never scrolls)
+                            if (showSteps)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(32, 22, 32, 0),
+                                child: _StepIndicator(currentStep: step),
+                              ),
+
+                            // ── Scrollable step content ───────────────────
+                            Expanded(
+                              child: ClipRect(
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (_previousPage != null)
+                                      SlideTransition(
+                                        position: _outgoingSlide,
+                                        child: _previousPage!,
+                                      ),
+                                    _isAnimating
+                                        ? SlideTransition(
+                                            position: _incomingSlide,
+                                            child: _currentPage,
+                                          )
+                                        : _currentPage,
+                                  ],
                                 ),
                               ),
-                              Transform.translate(
-                                offset: const Offset(0, -8),
+                            ),
+
+                            // ── Fixed Bottom Action Bar ──────────────────
+                            if (_currentStep <= 3)
+                              Container(
+                                padding:
+                                    const EdgeInsets.fromLTRB(24, 12, 24, 14),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF1E1E22)
+                                      : Colors.white,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: isDark
+                                          ? Colors.black.withValues(alpha: 0.25)
+                                          : Colors.black
+                                              .withValues(alpha: 0.06),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, -4),
+                                    ),
+                                  ],
+                                ),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Text(
-                                      'SmartDose',
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                        letterSpacing: -0.5,
-                                      ),
+                                    Row(
+                                      children: [
+                                        // Back button (steps 2 & 3 only)
+                                        if (_currentStep >= 2) ...[
+                                          GestureDetector(
+                                            onTap: (_isCreating || _isAnimating)
+                                                ? null
+                                                : _handleBack,
+                                            child: AnimatedOpacity(
+                                              duration: const Duration(
+                                                  milliseconds: 200),
+                                              opacity:
+                                                  (_isCreating || _isAnimating)
+                                                      ? 0.35
+                                                      : 1.0,
+                                              child: Container(
+                                                width: 52,
+                                                height: 52,
+                                                decoration: BoxDecoration(
+                                                  color: isDark
+                                                      ? const Color(0xFF27272A)
+                                                      : const Color(0xFFF3F4F6),
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: isDark
+                                                        ? const Color(
+                                                            0xFF3F3F46)
+                                                        : const Color(
+                                                            0xFFE5E7EB),
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+                                                child: Icon(
+                                                  Icons.chevron_left_rounded,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : const Color(0xFF374151),
+                                                  size: 28,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                        ],
+
+                                        // Continue / Create Account button
+                                        Expanded(
+                                          child: Container(
+                                            height: 52,
+                                            decoration: BoxDecoration(
+                                              gradient: const LinearGradient(
+                                                colors: [
+                                                  Color(0xFF00C882),
+                                                  Color(0xFF00A36C)
+                                                ],
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(26),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: const Color(0xFF00A36C)
+                                                      .withValues(alpha: 0.35),
+                                                  blurRadius: 14,
+                                                  offset: const Offset(0, 5),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Material(
+                                              color: Colors.transparent,
+                                              child: InkWell(
+                                                onTap: _isStepLoading
+                                                    ? null
+                                                    : _stepSubmit,
+                                                borderRadius:
+                                                    BorderRadius.circular(26),
+                                                child: Center(
+                                                  child: _isStepLoading
+                                                      ? const SmartDoseLoading(
+                                                          size: 40,
+                                                          color: Colors.white)
+                                                      : Row(
+                                                          mainAxisAlignment:
+                                                              MainAxisAlignment
+                                                                  .center,
+                                                          children: [
+                                                            Text(
+                                                              isLastStep
+                                                                  ? 'Create account'
+                                                                  : 'Continue',
+                                                              style:
+                                                                  const TextStyle(
+                                                                fontSize: 16,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color: Colors
+                                                                    .white,
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                                width: 8),
+                                                            Icon(
+                                                              isLastStep
+                                                                  ? Icons
+                                                                      .check_circle_rounded
+                                                                  : Icons
+                                                                      .arrow_forward_rounded,
+                                                              color:
+                                                                  Colors.white,
+                                                              size: 20,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      'Your smart medication companion',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.white.withValues(alpha: 0.90),
+                                    const SizedBox(height: 10),
+
+                                    // "Already have an account? Log in" Link
+                                    GestureDetector(
+                                      onTap: (_isCreating || _isAnimating)
+                                          ? null
+                                          : _handleGoToLogin,
+                                      child: RichText(
+                                        textAlign: TextAlign.center,
+                                        text: TextSpan(
+                                          text: "Already have an account? ",
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            color: isDark
+                                                ? const Color(0xFF9CA3AF)
+                                                : const Color(0xFF6B7280),
+                                          ),
+                                          children: const [
+                                            TextSpan(
+                                              text: 'Log in',
+                                              style: TextStyle(
+                                                color: Color(0xFF00A36C),
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // White Card — taller
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E1E22) : Colors.white,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(36),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: isDark ? Colors.black.withValues(alpha: 0.4) : Colors.black12,
-                              blurRadius: 24,
-                              offset: const Offset(0, -6),
-                            ),
                           ],
                         ),
-                        child: SafeArea(
-                          top: false,
-                          child: Column(
-                            children: [
-                              // ── Numbered Step Indicator (fixed, never scrolls)
-                              if (showSteps)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(32, 22, 32, 0),
-                                  child: _StepIndicator(currentStep: step),
-                                ),
-
-                              // ── Scrollable step content ───────────────────
-                              Expanded(
-                                child: ClipRect(
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      if (_previousPage != null)
-                                        SlideTransition(
-                                          position: _outgoingSlide,
-                                          child: _previousPage!,
-                                        ),
-                                      _isAnimating
-                                          ? SlideTransition(
-                                              position: _incomingSlide,
-                                              child: _currentPage,
-                                            )
-                                          : _currentPage,
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // ── Fixed Bottom Action Bar ──────────────────
-                              if (_currentStep <= 3)
-                                Container(
-                                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF1E1E22) : Colors.white,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: isDark
-                                            ? Colors.black.withValues(alpha: 0.25)
-                                            : Colors.black.withValues(alpha: 0.06),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, -4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          // Back button (steps 2 & 3 only)
-                                          if (_currentStep >= 2) ...[
-                                            GestureDetector(
-                                              onTap: (_isCreating || _isAnimating) ? null : _handleBack,
-                                              child: AnimatedOpacity(
-                                                duration: const Duration(milliseconds: 200),
-                                                opacity: (_isCreating || _isAnimating) ? 0.35 : 1.0,
-                                                child: Container(
-                                                  width: 52,
-                                                  height: 52,
-                                                  decoration: BoxDecoration(
-                                                    color: isDark
-                                                        ? const Color(0xFF27272A)
-                                                        : const Color(0xFFF3F4F6),
-                                                    shape: BoxShape.circle,
-                                                    border: Border.all(
-                                                      color: isDark
-                                                          ? const Color(0xFF3F3F46)
-                                                          : const Color(0xFFE5E7EB),
-                                                      width: 1.5,
-                                                    ),
-                                                  ),
-                                                  child: Icon(
-                                                    Icons.chevron_left_rounded,
-                                                    color: isDark ? Colors.white : const Color(0xFF374151),
-                                                    size: 28,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                          ],
-
-                                          // Continue / Create Account button
-                                          Expanded(
-                                            child: Container(
-                                              height: 52,
-                                              decoration: BoxDecoration(
-                                                gradient: const LinearGradient(
-                                                  colors: [Color(0xFF00C882), Color(0xFF00A36C)],
-                                                ),
-                                                borderRadius: BorderRadius.circular(26),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: const Color(0xFF00A36C).withValues(alpha: 0.35),
-                                                    blurRadius: 14,
-                                                    offset: const Offset(0, 5),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: Material(
-                                                color: Colors.transparent,
-                                                child: InkWell(
-                                                  onTap: _isStepLoading ? null : _stepSubmit,
-                                                  borderRadius: BorderRadius.circular(26),
-                                                  child: Center(
-                                                    child: _isStepLoading
-                                                        ? const SmartDoseLoading(size: 40, color: Colors.white)
-                                                        : Row(
-                                                            mainAxisAlignment: MainAxisAlignment.center,
-                                                            children: [
-                                                              Text(
-                                                                isLastStep ? 'Create account' : 'Continue',
-                                                                style: const TextStyle(
-                                                                  fontSize: 16,
-                                                                  fontWeight: FontWeight.w600,
-                                                                  color: Colors.white,
-                                                                ),
-                                                              ),
-                                                              const SizedBox(width: 8),
-                                                              Icon(
-                                                                isLastStep
-                                                                    ? Icons.check_circle_rounded
-                                                                    : Icons.arrow_forward_rounded,
-                                                                color: Colors.white,
-                                                                size: 20,
-                                                              ),
-                                                            ],
-                                                          ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-
-                                      // "Already have an account? Log in" Link
-                                      GestureDetector(
-                                        onTap: (_isCreating || _isAnimating) ? null : _handleGoToLogin,
-                                        child: RichText(
-                                          textAlign: TextAlign.center,
-                                          text: TextSpan(
-                                            text: "Already have an account? ",
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w500,
-                                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
-                                            ),
-                                            children: const [
-                                              TextSpan(
-                                                text: 'Log in',
-                                                style: TextStyle(
-                                                  color: Color(0xFF00A36C),
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -771,7 +857,8 @@ class _StepIndicatorState extends State<_StepIndicator>
       duration: const Duration(milliseconds: 500),
     );
     _progressAnim = Tween<double>(begin: _targetProgress, end: _targetProgress)
-        .animate(CurvedAnimation(parent: _progressCtrl, curve: Curves.easeInOutCubic));
+        .animate(CurvedAnimation(
+            parent: _progressCtrl, curve: Curves.easeInOutCubic));
   }
 
   @override
@@ -780,8 +867,8 @@ class _StepIndicatorState extends State<_StepIndicator>
     if (old.currentStep != widget.currentStep) {
       final double from = _progressAnim.value;
       final double to = _stepToProgress(widget.currentStep);
-      _progressAnim = Tween<double>(begin: from, end: to)
-          .animate(CurvedAnimation(parent: _progressCtrl, curve: Curves.easeInOutCubic));
+      _progressAnim = Tween<double>(begin: from, end: to).animate(
+          CurvedAnimation(parent: _progressCtrl, curve: Curves.easeInOutCubic));
       _progressCtrl.forward(from: 0.0);
     }
   }
@@ -842,7 +929,12 @@ class _StepCircle extends StatelessWidget {
         color: bgColor,
         shape: BoxShape.circle,
         boxShadow: (isCompleted || isCurrent)
-            ? [BoxShadow(color: const Color(0xFF00A36C).withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 3))]
+            ? [
+                BoxShadow(
+                    color: const Color(0xFF00A36C).withValues(alpha: 0.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3))
+              ]
             : [],
       ),
       child: Center(
@@ -988,8 +1080,7 @@ class _SignupSuccessScreenState extends State<_SignupSuccessScreen>
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color:
-                          const Color(0xFF00A36C).withValues(alpha: 0.35),
+                      color: const Color(0xFF00A36C).withValues(alpha: 0.35),
                       blurRadius: 30,
                       offset: const Offset(0, 10),
                     ),
@@ -1025,7 +1116,9 @@ class _SignupSuccessScreenState extends State<_SignupSuccessScreen>
                     style: TextStyle(
                       fontSize: 15,
                       height: 1.5,
-                      color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                      color: isDark
+                          ? const Color(0xFF9CA3AF)
+                          : const Color(0xFF6B7280),
                     ),
                   ),
                   const SizedBox(height: 24),

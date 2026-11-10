@@ -1,0 +1,30 @@
+{
+  "changes": [
+    "Shared background inference with one replaceable pending frame",
+    "One JPEG packet shared by all viewers",
+    "480x270 at 10 FPS, JPEG quality 50; original 1280x720 retained for inference",
+    "Bounded socket queues and timeouts for stalled readers",
+    "Continuously drained tunnel log output",
+    "Readable overlays drawn after resizing"
+  ],
+  "baseline_local_fps": 5.405,
+  "final_local_fps": 10.0,
+  "baseline_local_mbps_per_viewer": 2.58425,
+  "final_local_mbps_per_viewer": 1.18975,
+  "bandwidth_reduction_percent": 53.9614975331334,
+  "public_viewers": 4,
+  "public_fps": 9.8425,
+  "public_mean_delivery_age_ms": 679.05,
+  "slow_viewer_test_fast_fps": [
+    10.0,
+    10.0,
+    10.0,
+    10.0
+  ],
+  "checks_passed": 17,
+  "limitations": [
+    "Short 8-second camera load tests, not a long-duration soak test",
+    "Public test used independent HTTP clients, not browser-rendering measurements",
+    "A slow reader can still lag itself; the other viewers remain current"
+  ]
+}

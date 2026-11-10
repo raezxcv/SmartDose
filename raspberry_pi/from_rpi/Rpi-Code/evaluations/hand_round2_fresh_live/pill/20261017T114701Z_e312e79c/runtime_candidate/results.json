@@ -1,0 +1,202 @@
+{
+  "model": "pill_detector_hand_round2.pt",
+  "confidence": 0.35,
+  "guided": true,
+  "image_size": 384,
+  "iou_threshold": 0.5,
+  "true_positives": 5,
+  "missed_pills": 0,
+  "false_positives": 0,
+  "images": [
+    {
+      "file": "0001.jpg",
+      "truth": [
+        702,
+        457,
+        748,
+        474
+      ],
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 1,
+        "detections": [
+          {
+            "box": [
+              702.8331298828125,
+              454.6673583984375,
+              747.6794128417969,
+              474.7790222167969
+            ],
+            "label": "pill",
+            "confidence": 0.8325114250183105
+          }
+        ],
+        "updated_at": 1792237761.6816614,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "ious": [
+        0.8272906075986505
+      ],
+      "correct": true
+    },
+    {
+      "file": "0002.jpg",
+      "truth": [
+        712,
+        455,
+        757,
+        471
+      ],
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 1,
+        "detections": [
+          {
+            "box": [
+              715.4659118652344,
+              451.6443786621094,
+              756.29150390625,
+              471.8033752441406
+            ],
+            "label": "pill",
+            "confidence": 0.7878486514091492
+          }
+        ],
+        "updated_at": 1792237762.0382957,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "ious": [
+        0.7341135603959151
+      ],
+      "correct": true
+    },
+    {
+      "file": "0003.jpg",
+      "truth": [
+        721,
+        452,
+        766,
+        468
+      ],
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 1,
+        "detections": [
+          {
+            "box": [
+              723.3935241699219,
+              450.5677490234375,
+              766.1901550292969,
+              472.7865905761719
+            ],
+            "label": "pill",
+            "confidence": 0.625036895275116
+          }
+        ],
+        "updated_at": 1792237762.687802,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "ious": [
+        0.6891547915685975
+      ],
+      "correct": true
+    },
+    {
+      "file": "0004.jpg",
+      "truth": [
+        718,
+        454,
+        766,
+        470
+      ],
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 1,
+        "detections": [
+          {
+            "box": [
+              721.4691467285156,
+              451.462890625,
+              763.65673828125,
+              472.5633239746094
+            ],
+            "label": "pill",
+            "confidence": 0.8490504026412964
+          }
+        ],
+        "updated_at": 1792237763.1351962,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "ious": [
+        0.6865527150326327
+      ],
+      "correct": true
+    },
+    {
+      "file": "0005.jpg",
+      "truth": [
+        721,
+        455,
+        767,
+        471
+      ],
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 1,
+        "detections": [
+          {
+            "box": [
+              719.3488464355469,
+              452.9913024902344,
+              765.4327392578125,
+              480.44384765625
+            ],
+            "label": "pill",
+            "confidence": 0.813778281211853
+          }
+        ],
+        "updated_at": 1792237763.51233,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "ious": [
+        0.5510198847658605
+      ],
+      "correct": true
+    }
+  ]
+}

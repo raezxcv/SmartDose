@@ -1,0 +1,49 @@
+{
+  "review": {
+    "total_photos": 100,
+    "usable_pill_photos": 81,
+    "negative_photos": 4,
+    "excluded_photos": 15,
+    "file": "captures/pill/20261017T082918Z_47365a58/review.json"
+  },
+  "model": {
+    "source": "runs/detect/user_pills_corrective_v2/weights/best.pt",
+    "sha256": "9a2d63976e9c5bdd3635f2ed14faabb19b3d3ed0ba51c28734b23bb6ff9c6f29",
+    "initial_checkpoint_epoch": 5,
+    "corrective_epochs": 3,
+    "negative_crops_added": 21
+  },
+  "settings": {
+    "confidence": 0.6,
+    "image_size": 384,
+    "nms_iou": 0.45,
+    "guided": true
+  },
+  "scope": "Prototype for a pill held inside the fixed center guide. Only one pill type, hand and room have been tested.",
+  "full_frame_test": {
+    "detected_fresh_pill": false,
+    "detected_earlier_pills": 0,
+    "earlier_photos_tested": 2
+  },
+  "guided_fresh_test": {
+    "pill_photo": {
+      "expected_count": 1,
+      "detected_count": 1
+    },
+    "no_pill_photo": {
+      "expected_count": 0,
+      "detected_count": 0
+    },
+    "report": "evaluations/runtime_guided_test/results.json"
+  },
+  "guided_earlier_test": {
+    "detected_pills": 0,
+    "photos_tested": 2,
+    "report": "evaluations/user_pills_v2_center_earlier_test/results.json"
+  },
+  "limitations": [
+    "Earlier photos were missed even with the guide.",
+    "A single successful fresh positive and one negative do not establish accuracy.",
+    "Pill appearance, focus, scale and background changes can cause misses or false detections."
+  ]
+}

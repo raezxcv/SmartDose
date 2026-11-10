@@ -1,0 +1,294 @@
+{
+  "session": "20261017T111030Z_bfba4381",
+  "review_complete": true,
+  "width": 1280,
+  "height": 720,
+  "images": [
+    {
+      "file": "0001.jpg",
+      "status": "accepted",
+      "box": [
+        680,
+        365,
+        713,
+        381
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0002.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0003.jpg",
+      "status": "accepted",
+      "box": [
+        670,
+        312,
+        704,
+        346
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0004.jpg",
+      "status": "accepted",
+      "box": [
+        666,
+        317,
+        700,
+        349
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0005.jpg",
+      "status": "accepted",
+      "box": [
+        670,
+        317,
+        703,
+        349
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0006.jpg",
+      "status": "accepted",
+      "box": [
+        663,
+        317,
+        697,
+        351
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0007.jpg",
+      "status": "accepted",
+      "box": [
+        687,
+        348,
+        720,
+        381
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0008.jpg",
+      "status": "accepted",
+      "box": [
+        718,
+        338,
+        751,
+        371
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0009.jpg",
+      "status": "accepted",
+      "box": [
+        745,
+        418,
+        779,
+        443
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0010.jpg",
+      "status": "accepted",
+      "box": [
+        710,
+        382,
+        744,
+        414
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0011.jpg",
+      "status": "accepted",
+      "box": [
+        708,
+        385,
+        742,
+        412
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0012.jpg",
+      "status": "accepted",
+      "box": [
+        703,
+        395,
+        732,
+        414
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0013.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0014.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0015.jpg",
+      "status": "accepted",
+      "box": [
+        725,
+        386,
+        757,
+        415
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0016.jpg",
+      "status": "accepted",
+      "box": [
+        721,
+        398,
+        750,
+        428
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0017.jpg",
+      "status": "accepted",
+      "box": [
+        703,
+        401,
+        732,
+        432
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0018.jpg",
+      "status": "accepted",
+      "box": [
+        678,
+        416,
+        710,
+        449
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0019.jpg",
+      "status": "accepted",
+      "box": [
+        663,
+        430,
+        697,
+        463
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0020.jpg",
+      "status": "accepted",
+      "box": [
+        634,
+        455,
+        668,
+        486
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0021.jpg",
+      "status": "accepted",
+      "box": [
+        695,
+        418,
+        728,
+        450
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0022.jpg",
+      "status": "accepted",
+      "box": [
+        603,
+        440,
+        637,
+        470
+      ],
+      "method": "manual_visual_box"
+    },
+    {
+      "file": "0023.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "No visible pill"
+    },
+    {
+      "file": "0024.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0025.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0026.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0027.jpg",
+      "status": "excluded",
+      "box": null,
+      "method": "manual_visual_box",
+      "reason": "Very thin pill edge blends into fingers; uncertain boundary"
+    },
+    {
+      "file": "0028.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0029.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    },
+    {
+      "file": "0030.jpg",
+      "status": "excluded",
+      "box": null,
+      "reason": "Pill obscured, motion blurred, or outside the guide"
+    }
+  ],
+  "accepted_count": 20,
+  "positive_count": 19,
+  "negative_count": 1,
+  "excluded_count": 10,
+  "class_names": {
+    "0": "pill"
+  },
+  "split_group": "20261017T111030Z_bfba4381",
+  "note": "All raw photos retained. Use only accepted/negative records. Full frames and guided crops are the same captures and must stay together in any dataset split.",
+  "training_run": "runs/detect/hand_pills_round2_v1"
+}

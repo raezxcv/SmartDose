@@ -7,13 +7,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 const String kDarkModePrefKey = 'darkMode';
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
+  int _preferenceRevision = 0;
   ThemeModeNotifier() : super(ThemeMode.light) {
     _loadFromPrefs();
   }
 
   Future<void> _loadFromPrefs() async {
+    final revision = _preferenceRevision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted || revision != _preferenceRevision) return;
       if (prefs.containsKey(kDarkModePrefKey)) {
         final isDark = prefs.getBool(kDarkModePrefKey) ?? false;
         state = isDark ? ThemeMode.dark : ThemeMode.light;
@@ -24,6 +27,8 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   }
 
   Future<void> toggleTheme(bool isDark) async {
+    if (!mounted) return;
+    _preferenceRevision++;
     final newMode = isDark ? ThemeMode.dark : ThemeMode.light;
     if (state == newMode) return;
 
@@ -41,10 +46,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid;
       if (uid != null) {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .set({
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
           'preferences': {'darkMode': isDark}
         }, SetOptions(merge: true));
       }
@@ -58,11 +60,15 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   }
 
   void syncFromFirestore(bool isDark) {
+    if (!mounted) return;
+    _preferenceRevision++;
     final expectedMode = isDark ? ThemeMode.dark : ThemeMode.light;
     if (state != expectedMode) {
       state = expectedMode;
-      SharedPreferences.getInstance().then((prefs) {
-        prefs.setBool(kDarkModePrefKey, isDark);
+      SharedPreferences.getInstance().then<void>((prefs) async {
+        await prefs.setBool(kDarkModePrefKey, isDark);
+      }).catchError((Object error) {
+        debugPrint('Error saving theme preference: $error');
       });
     }
   }

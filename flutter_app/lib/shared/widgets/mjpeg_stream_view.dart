@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -32,6 +31,10 @@ class MjpegStreamView extends StatefulWidget {
   final BoxFit fit;
   final bool showLiveBadge;
   final VoidCallback? onRetry;
+  final http.Client Function()? clientFactory;
+  final Duration connectTimeout;
+  final Duration frameTimeout;
+  final Duration retryDelay;
 
   const MjpegStreamView({
     super.key,
@@ -40,6 +43,10 @@ class MjpegStreamView extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.showLiveBadge = true,
     this.onRetry,
+    this.clientFactory,
+    this.connectTimeout = const Duration(seconds: 15),
+    this.frameTimeout = const Duration(seconds: 15),
+    this.retryDelay = const Duration(seconds: 3),
   });
 
   @override
@@ -48,13 +55,15 @@ class MjpegStreamView extends StatefulWidget {
 
 class _MjpegStreamViewState extends State<MjpegStreamView>
     with SingleTickerProviderStateMixin {
-
   // ── Decoder state ────────────────────────────────────────────────────────
-  http.Client?                  _client;
+  http.Client? _client;
   StreamSubscription<List<int>>? _sub;
-  final List<int>               _buf = [];
-  Uint8List?                    _frame;
-  _StreamState                  _state = _StreamState.idle;
+  final List<int> _buf = [];
+  Uint8List? _frame;
+  _StreamState _state = _StreamState.idle;
+  int _generation = 0;
+  Timer? _retryTimer;
+  Timer? _frameTimer;
 
   /// Maximum raw buffer size (prevents memory blow-up on slow consumers).
   static const int _kMaxBuf = 4 * 1024 * 1024; // 4 MB
@@ -67,7 +76,7 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
 
   // ── Live-badge pulse animation ───────────────────────────────────────────
   late final AnimationController _pulseCtrl;
-  late final Animation<double>   _pulseAnim;
+  late final Animation<double> _pulseAnim;
 
   @override
   void initState() {
@@ -86,9 +95,7 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
   void didUpdateWidget(MjpegStreamView old) {
     super.didUpdateWidget(old);
     // Reconnect whenever the URL or online-status changes
-    if (old.streamUrl != widget.streamUrl ||
-        old.isOnline != widget.isOnline) {
-      _stopStream();
+    if (old.streamUrl != widget.streamUrl || old.isOnline != widget.isOnline) {
       _startStream();
     }
   }
@@ -103,59 +110,88 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
   // ── Connection lifecycle ─────────────────────────────────────────────────
 
   void _startStream() {
+    _stopStream();
     final url = widget.streamUrl;
     if (url == null || url.isEmpty || !widget.isOnline) {
       _setState(_StreamState.idle);
       return;
     }
-    _connect(url);
+    _connect(url, _generation);
   }
 
   void _stopStream() {
-    _sub?.cancel();
+    _generation++;
+    _retryTimer?.cancel();
+    _frameTimer?.cancel();
+    _retryTimer = null;
+    _frameTimer = null;
+    unawaited(_sub?.cancel());
     _client?.close();
     _client = null;
-    _sub    = null;
+    _sub = null;
     _buf.clear();
+    _frame = null;
   }
 
-  Future<void> _connect(String url) async {
+  bool _isCurrent(int generation, http.Client client) =>
+      mounted && generation == _generation && identical(client, _client);
+
+  void _armFrameDeadline(int generation, http.Client client) {
+    _frameTimer?.cancel();
+    _frameTimer = Timer(widget.frameTimeout, () {
+      if (_isCurrent(generation, client)) _onError(generation);
+    });
+  }
+
+  Future<void> _connect(String url, int generation) async {
     if (!mounted) return;
     _setState(_StreamState.connecting);
 
+    final client = widget.clientFactory?.call() ?? http.Client();
+    _client = client;
     try {
-      _client = http.Client();
       final request = http.Request('GET', Uri.parse(url))
-        ..headers['User-Agent']     = 'Mozilla/5.0 (SmartDoseApp/1.0)'
-        ..headers['Connection']     = 'keep-alive'
-        ..headers['Cache-Control']  = 'no-cache'
-        ..headers['Pragma']         = 'no-cache';
+        ..headers['User-Agent'] = 'Mozilla/5.0 (SmartDoseApp/1.0)'
+        ..headers['Connection'] = 'keep-alive'
+        ..headers['Cache-Control'] = 'no-cache'
+        ..headers['Pragma'] = 'no-cache';
 
-      final response = await _client!
-          .send(request)
-          .timeout(const Duration(seconds: 15));
+      final response =
+          await client.send(request).timeout(widget.connectTimeout);
 
-      if (!mounted) return;
-
-      if (response.statusCode != 200) {
-        _onError();
+      if (!_isCurrent(generation, client)) {
+        client.close();
         return;
       }
 
+      if (response.statusCode != 200) {
+        _onError(generation);
+        return;
+      }
+
+      _armFrameDeadline(generation, client);
       _sub = response.stream.listen(
-        _onData,
-        onError: (_) => _onError(),
-        onDone:  _onError,
+        (chunk) {
+          if (_isCurrent(generation, client)) {
+            _onData(chunk, generation, client);
+          }
+        },
+        onError: (_) {
+          if (_isCurrent(generation, client)) _onError(generation);
+        },
+        onDone: () {
+          if (_isCurrent(generation, client)) _onError(generation);
+        },
         cancelOnError: false,
       );
     } catch (_) {
-      _onError();
+      if (_isCurrent(generation, client)) _onError(generation);
     }
   }
 
   // ── Data processing ──────────────────────────────────────────────────────
 
-  void _onData(List<int> chunk) {
+  void _onData(List<int> chunk, int generation, http.Client client) {
     _buf.addAll(chunk);
 
     // Keep buffer bounded — if it grows too large, jump to the latest SOI
@@ -169,18 +205,19 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
       }
     }
 
-    _extractFrames();
+    if (_extractFrames()) _armFrameDeadline(generation, client);
   }
 
   /// Scans the buffer for complete JPEG frames (SOI → EOI) and emits them.
-  void _extractFrames() {
+  bool _extractFrames() {
+    var extracted = false;
     while (true) {
       // Find next JPEG start
       final si = _find(_buf, _kSOI, 0);
       if (si < 0) {
         // No start marker — keep the last byte (might be 0xFF, first byte of next SOI)
         if (_buf.length > 1) _buf.removeRange(0, _buf.length - 1);
-        return;
+        return extracted;
       }
 
       // Find JPEG end after the start
@@ -188,15 +225,16 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
       if (ei < 0) {
         // EOI not yet received — trim bytes before SOI and wait for more data
         if (si > 0) _buf.removeRange(0, si);
-        return;
+        return extracted;
       }
 
       // Extract the complete JPEG
       final frameEnd = ei + 2;
-      final frame    = Uint8List.fromList(_buf.sublist(si, frameEnd));
+      final frame = Uint8List.fromList(_buf.sublist(si, frameEnd));
       _buf.removeRange(0, frameEnd);
 
       if (mounted) {
+        extracted = true;
         setState(() {
           _frame = frame;
           _state = _StreamState.streaming;
@@ -205,13 +243,14 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
     }
   }
 
-  void _onError() {
-    if (!mounted) return;
+  void _onError(int generation) {
+    if (!mounted || generation != _generation) return;
     _stopStream();
     _setState(_StreamState.error);
     // Retry after 3 seconds
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) _startStream();
+    final retryGeneration = _generation;
+    _retryTimer = Timer(widget.retryDelay, () {
+      if (mounted && retryGeneration == _generation) _startStream();
     });
   }
 
@@ -249,9 +288,10 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
 
   @override
   Widget build(BuildContext context) {
-    final isDark       = Theme.of(context).brightness == Brightness.dark;
-    final isStreaming  = _state == _StreamState.streaming && _frame != null;
-    final isOffline    = !widget.isOnline || widget.streamUrl == null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isStreaming = _state == _StreamState.streaming && _frame != null;
+    final isOffline =
+        !widget.isOnline || (widget.streamUrl?.trim().isEmpty ?? true);
 
     return Stack(
       fit: StackFit.expand,
@@ -293,34 +333,34 @@ class _MjpegStreamViewState extends State<MjpegStreamView>
 
     return switch (_state) {
       _StreamState.streaming when _frame != null => Container(
-        color: Colors.black,
-        alignment: Alignment.center,
-        width: double.infinity,
-        height: double.infinity,
-        child: FittedBox(
-          fit: widget.fit,
-          child: Image.memory(
-            _frame!,
-            key: const ValueKey('frame'),
-            gaplessPlayback: true,
+          color: Colors.black,
+          alignment: Alignment.center,
+          width: double.infinity,
+          height: double.infinity,
+          child: FittedBox(
+            fit: widget.fit,
+            child: Image.memory(
+              _frame!,
+              key: const ValueKey('frame'),
+              gaplessPlayback: true,
+            ),
           ),
         ),
-      ),
       _StreamState.connecting => _ConnectingView(
-        key: const ValueKey('connecting'),
-        isDark: isDark,
-      ),
+          key: const ValueKey('connecting'),
+          isDark: isDark,
+        ),
       _StreamState.error => _ErrorView(
-        key: const ValueKey('error'),
-        isDark: isDark,
-        onRetry: widget.onRetry ?? _startStream,
-      ),
+          key: const ValueKey('error'),
+          isDark: isDark,
+          onRetry: widget.onRetry ?? _startStream,
+        ),
       _ => _Placeholder(
-        key: const ValueKey('placeholder'),
-        isOnline: widget.isOnline,
-        isDark: isDark,
-        onRetry: widget.onRetry ?? _startStream,
-      ),
+          key: const ValueKey('placeholder'),
+          isOnline: widget.isOnline,
+          isDark: isDark,
+          onRetry: widget.onRetry ?? _startStream,
+        ),
     };
   }
 }
@@ -356,16 +396,18 @@ class _LiveBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 7, height: 7,
+            width: 7,
+            height: 7,
             decoration: const BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
             ),
           ),
           const SizedBox(width: 6),
-          Text(
+          const Text(
             'LIVE',
-            style: GoogleFonts.plusJakartaSans(
+            style: TextStyle(
+              fontFamily: 'PlusJakartaSans',
               color: Colors.white,
               fontSize: 11,
               fontWeight: FontWeight.w900,
@@ -397,34 +439,41 @@ class _ConnectingView extends StatelessWidget {
               : const [Color(0xFFECFDF5), Color(0xFFD1FAE5)],
         ),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const SizedBox(
-            width: 36, height: 36,
-            child: CircularProgressIndicator(
-              color: Color(0xFF00A36C),
-              strokeWidth: 2.5,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(
+              width: 36,
+              height: 36,
+              child: CircularProgressIndicator(
+                color: Color(0xFF00A36C),
+                strokeWidth: 2.5,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Connecting to camera…',
-            style: GoogleFonts.plusJakartaSans(
-              color: isDark ? Colors.white70 : const Color(0xFF475569),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+            const SizedBox(height: 16),
+            Text(
+              'Connecting to camera…',
+              style: TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                color: isDark ? Colors.white70 : const Color(0xFF475569),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Establishing secure tunnel',
-            style: GoogleFonts.plusJakartaSans(
-              color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-              fontSize: 11,
+            const SizedBox(height: 4),
+            Text(
+              'Establishing secure tunnel',
+              style: TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                fontSize: 11,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -450,45 +499,53 @@ class _ErrorView extends StatelessWidget {
               : const [Color(0xFFF8FAFC), Color(0xFFE2E8F0)],
         ),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            LucideIcons.wifiOff,
-            color: isDark ? Colors.white30 : const Color(0xFF94A3B8),
-            size: 36,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Stream interrupted',
-            style: GoogleFonts.plusJakartaSans(
-              color: isDark ? Colors.white60 : const Color(0xFF475569),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              LucideIcons.wifiOff,
+              color: isDark ? Colors.white30 : const Color(0xFF94A3B8),
+              size: 36,
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Reconnecting in 3 s…',
-            style: GoogleFonts.plusJakartaSans(
-              color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
-              fontSize: 11,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(LucideIcons.refreshCw, size: 14, color: Color(0xFF00A36C)),
-            label: Text(
-              'Retry Now',
-              style: GoogleFonts.plusJakartaSans(
-                color: const Color(0xFF00A36C),
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
+            const SizedBox(height: 12),
+            Text(
+              'Stream interrupted',
+              style: TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                color: isDark ? Colors.white60 : const Color(0xFF475569),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              'Reconnecting in 3 s…',
+              style: TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                fontSize: 11,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(LucideIcons.refreshCw,
+                  size: 14, color: Color(0xFF00A36C)),
+              label: const Text(
+                'Retry Now',
+                style: TextStyle(
+                  fontFamily: 'PlusJakartaSans',
+                  color: Color(0xFF00A36C),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -498,7 +555,11 @@ class _Placeholder extends StatelessWidget {
   final bool isOnline;
   final bool isDark;
   final VoidCallback onRetry;
-  const _Placeholder({super.key, required this.isOnline, required this.isDark, required this.onRetry});
+  const _Placeholder(
+      {super.key,
+      required this.isOnline,
+      required this.isDark,
+      required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -526,7 +587,7 @@ class _Placeholder extends StatelessWidget {
         ? (isDark ? const Color(0xFF10B981) : const Color(0xFF00A36C))
         : (isDark ? Colors.grey.shade400 : const Color(0xFF475569));
 
-    final titleColor    = isDark ? Colors.white : const Color(0xFF0F172A);
+    final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subtitleColor = isDark ? Colors.white70 : const Color(0xFF475569);
 
     return AnimatedContainer(
@@ -541,74 +602,82 @@ class _Placeholder extends StatelessWidget {
           colors: bgColors,
         ),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: circleBg,
-              shape: BoxShape.circle,
-              border: Border.all(color: circleBorder, width: 2),
-              boxShadow: isOnline
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFF00A36C)
-                            .withValues(alpha: isDark ? 0.25 : 0.18),
-                        blurRadius: 22,
-                        spreadRadius: 2,
-                      ),
-                    ]
-                  : [],
-            ),
-            child: Icon(
-              isOnline ? LucideIcons.video : LucideIcons.videoOff,
-              size: 40,
-              color: iconColor,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            isOnline ? 'Raspberry Pi Camera Connected' : 'Camera Standby',
-            style: GoogleFonts.plusJakartaSans(
-              color: titleColor,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 36),
-            child: Text(
-              isOnline
-                  ? 'Stream is initializing…'
-                  : 'Waiting for camera connection or dispensing event…',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
-                color: subtitleColor,
-                fontSize: 12.5,
-                height: 1.35,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: circleBg,
+                shape: BoxShape.circle,
+                border: Border.all(color: circleBorder, width: 2),
+                boxShadow: isOnline
+                    ? [
+                        BoxShadow(
+                          color: const Color(0xFF00A36C)
+                              .withValues(alpha: isDark ? 0.25 : 0.18),
+                          blurRadius: 22,
+                          spreadRadius: 2,
+                        ),
+                      ]
+                    : [],
+              ),
+              child: Icon(
+                isOnline ? LucideIcons.video : LucideIcons.videoOff,
+                size: 40,
+                color: iconColor,
               ),
             ),
-          ),
-          if (isOnline) ...[
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(LucideIcons.refreshCw, size: 14, color: Color(0xFF00A36C)),
-              label: Text(
-                'Reconnect Stream',
-                style: GoogleFonts.plusJakartaSans(
-                  color: const Color(0xFF00A36C),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
+            const SizedBox(height: 16),
+            Text(
+              isOnline ? 'Raspberry Pi Camera Connected' : 'Camera Standby',
+              style: TextStyle(
+                fontFamily: 'PlusJakartaSans',
+                color: titleColor,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 36),
+              child: Text(
+                isOnline
+                    ? 'Stream is initializing…'
+                    : 'Waiting for camera connection or dispensing event…',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'PlusJakartaSans',
+                  color: subtitleColor,
+                  fontSize: 12.5,
+                  height: 1.35,
                 ),
               ),
             ),
+            if (isOnline) ...[
+              const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(LucideIcons.refreshCw,
+                    size: 14, color: Color(0xFF00A36C)),
+                label: const Text(
+                  'Reconnect Stream',
+                  style: TextStyle(
+                    fontFamily: 'PlusJakartaSans',
+                    color: Color(0xFF00A36C),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

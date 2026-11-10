@@ -1,0 +1,25 @@
+{
+  "label": "pill",
+  "session": "20261017T082840Z_8377bf67",
+  "annotation_required": false,
+  "note": "Label supplied by user; not inferred from camera",
+  "images": [
+    "0001.jpg"
+  ],
+  "classes": {
+    "0": "pill"
+  },
+  "annotations": {
+    "0001.jpg": {
+      "label_file": "0001.txt",
+      "box_xyxy": [
+        413,
+        216,
+        532,
+        264
+      ],
+      "source": "visual annotation",
+      "quality_note": "Pill is visible but out of focus; collect sharper examples too."
+    }
+  }
+}

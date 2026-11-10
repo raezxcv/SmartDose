@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Smartpill Dashboard
+Comment=Open Smartpill automatically after desktop login
+Exec=/usr/bin/python3 /home/admin/smartpill/camera/boot/open-dashboard.py
+Terminal=false
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,17 @@
+{
+  "status": "active_verified",
+  "backup_directory": "/home/admin/smartpill/camera/model_backups/before_hand_round2_20261017T115426Z",
+  "model_sha256": "19b588b93eebc4c7582e07199e7ef5c84bc9a666b28dc703eb88ee25d40f23ab",
+  "settings": {
+    "confidence": 0.35,
+    "image_size": 384,
+    "nms_iou": 0.45,
+    "guided": true
+  },
+  "previous_pid": 12431,
+  "pid": 30972,
+  "started_at": "2026-10-17T11:55:14.869921+00:00",
+  "verified_at": "2026-10-17T11:57:36.751658+00:00",
+  "stream_url": "https://happiness-fourth-bless-discretion.trycloudflare.com/stream",
+  "verification_report": "evaluations/hand_round2_live_verification.json"
+}

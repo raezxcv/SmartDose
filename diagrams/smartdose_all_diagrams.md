@@ -52,7 +52,6 @@ graph TB
     subgraph Client_Applications ["APPLICATION & CLIENT TIER"]
         direction TB
         FLUTTER_APP["SmartDose Android App (Flutter + Riverpod)<br/>Patient / Caregiver Interface"]
-        WEB_ADMIN["SmartDose Admin Console (React + Vite)<br/>System Administration & Monitoring"]
         CELLULAR_SMS["Emergency Contact Mobile Handsets<br/>Direct Cellular SMS Alerts"]
     end
 
@@ -72,8 +71,6 @@ graph TB
     RPI -->|HTTPS Stream & Media Upload| FBSTORAGE
     FLUTTER_APP <-->|Firebase SDK / Realtime Sync| FIRESTORE
     FLUTTER_APP <-->|Auth Tokens| FBAUTH
-    WEB_ADMIN <-->|Firebase SDK / Realtime Sync| FIRESTORE
-    WEB_ADMIN <-->|Admin Auth| FBAUTH
 
     %% Alerts & Streaming
     FCM -->|Push Notification Signals| FLUTTER_APP
@@ -131,7 +128,6 @@ graph LR
     subgraph Actors ["PRIMARY ACTORS"]
         PATIENT["👤 Patient"]
         CAREGIVER["👩‍⚕️ Caregiver / Family"]
-        ADMIN["👨‍💼 System Admin"]
         HARDWARE["🤖 SmartDose Hardware Unit"]
     end
 
@@ -152,10 +148,10 @@ graph LR
         UC9["UC-9: Configure Emergency Contacts & SMS List"]
         UC10["UC-10: Monitor Patient Adherence History"]
 
-        %% Admin Use Cases
-        UC11["UC-11: User Account & Role Management"]
-        UC12["UC-12: Device Pairing & Token Generation"]
-        UC13["UC-13: System Analytics & Diagnostics Monitoring"]
+        %% Shared Account & Pairing Use Cases
+        UC11["UC-11: Manage Personal Account Profile"]
+        UC12["UC-12: Generate Pairing Code & Approve Caregiver"]
+        UC13["UC-13: Monitor Linked Patient Device Status"]
 
         %% Hardware Use Cases
         UC14["UC-14: Hardware RTC Time Synchronization"]
@@ -180,10 +176,12 @@ graph LR
     CAREGIVER --> UC10
     CAREGIVER --> UC3
 
-    %% Admin Connections
-    ADMIN --> UC11
-    ADMIN --> UC12
-    ADMIN --> UC13
+    %% Shared Account & Patient-Approved Pairing
+    PATIENT --> UC11
+    PATIENT --> UC12
+    CAREGIVER --> UC11
+    CAREGIVER --> UC12
+    CAREGIVER --> UC13
 
     %% Hardware Connections
     HARDWARE --> UC14
@@ -219,7 +217,7 @@ erDiagram
         string uid PK "Unique User Identifier"
         string email "User Email Address"
         string name "Full Name"
-        string role "Role: patient | caregiver | admin"
+        string role "Role: patient | caregiver"
         string phone "Phone Number"
         string deviceId FK "Assigned Hardware Device ID (e.g. SD-0119)"
         string photoUrl "Profile Image URI / Base64"
@@ -316,7 +314,6 @@ erDiagram
 graph TD
     subgraph External_Entities ["EXTERNAL ENTITIES"]
         PATIENT_CAREGIVER["👤/👩‍⚕️ Patient & Caregiver<br/>(Flutter App User)"]
-        ADMIN["👨‍💼 System Administrator<br/>(React Web Console User)"]
         EMERGENCY_CONTACTS["📱 Emergency Contacts<br/>(Cellular Mobile Phone Users)"]
         FIREBASE_CLOUD["☁️ Firebase Cloud Infrastructure<br/>(Auth, Firestore, FCM, Storage)"]
     end
@@ -326,12 +323,9 @@ graph TD
     end
 
     %% Data Flows to/from Patient & Caregiver
-    PATIENT_CAREGIVER -->|Schedule Config, Refill Data, Remote Dispense, Emergency Trigger| P0
+    PATIENT_CAREGIVER -->|Patient-Approved Pairing, Schedule Config, Refill Data, Remote Dispense, Emergency Trigger| P0
     P0 -->|FCM Notifications, Live MJPEG Video Stream, Adherence Logs, Low-Stock Alerts| PATIENT_CAREGIVER
 
-    %% Data Flows to/from Admin
-    ADMIN -->|Admin Auth Credentials, User Management, Device Pairing Commands| P0
-    P0 -->|System Diagnostics, Telemetry Heartbeats, Global Analytics & Audit Logs| ADMIN
 
     %% Data Flows to Emergency Contacts
     P0 -->|Cellular GSM SMS Emergency Alerts (SIM800L)| EMERGENCY_CONTACTS
@@ -348,7 +342,6 @@ graph TD
 graph TB
     subgraph External_Entities ["EXTERNAL ENTITIES"]
         PATIENT["👤 Patient / Caregiver"]
-        ADMIN["👨‍💼 System Admin"]
         CONTACTS["📱 Emergency Contacts"]
     end
 
@@ -369,8 +362,7 @@ graph TB
     end
 
     %% Process 1.0 Flows
-    PATIENT -->|Login / Pair Request| P1
-    ADMIN -->|Pairing Token / Role Config| P1
+    PATIENT -->|Login / Pair Request / Patient Approval| P1
     P1 <-->|Read / Write Profile & Device ID| D1
     P1 -->|Auth Token & Session Status| PATIENT
 
@@ -417,7 +409,7 @@ flowchart TD
         P2_1["Hardware Circuit Design<br/>(ESP32, DRV8825, DS3231, IR Sensor, SIM800L)"]
         P2_2["3D CAD Modeling<br/>(10-Compartment Rotary Carousel Chute)"]
         P2_3["Cloud & Database Modeling<br/>(Cloud Firestore Schema & Security Rules)"]
-        P2_4["UI/UX Design Mockups<br/>(Flutter App & React Web Console)"]
+        P2_4["UI/UX Design Mockups<br/>(Flutter Patient & Caregiver App)"]
     end
 
     subgraph Phase3 ["PHASE 3: ITERATIVE DEVELOPMENT SPRINTS"]

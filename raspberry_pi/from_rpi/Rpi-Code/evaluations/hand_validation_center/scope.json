@@ -1,0 +1,18 @@
+{
+  "included": [
+    "0051.jpg",
+    "0092.jpg",
+    "0094.jpg",
+    "0095.jpg",
+    "0096.jpg",
+    "0098.jpg",
+    "0099.jpg",
+    "0100.jpg"
+  ],
+  "excluded_partial_or_outside_guide": [
+    "0091.jpg",
+    "0093.jpg",
+    "0097.jpg"
+  ],
+  "note": "Derived from earlier validation photos; not new independent captures."
+}

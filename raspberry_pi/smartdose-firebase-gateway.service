@@ -1,0 +1,22 @@
+[Unit]
+Description=SmartDose LAN Firebase transport gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=admin
+WorkingDirectory=/home/admin/smartpill/gateway
+EnvironmentFile=/home/admin/.config/smartdose-gateway/gateway.env
+ExecStart=/usr/bin/python3 /home/admin/smartpill/gateway/gateway_proxy.py
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+TimeoutStopSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

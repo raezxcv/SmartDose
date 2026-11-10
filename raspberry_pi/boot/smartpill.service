@@ -1,0 +1,21 @@
+[Unit]
+Description=Smartpill camera and pill detection
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=admin
+WorkingDirectory=/home/admin/smartpill/camera
+Environment=PYTHONUNBUFFERED=1
+Environment=SMARTDOSE_CAMERA_DEVICE=/dev/v4l/by-id/usb-EMEET_EMEET_SmartCam_C60E_4K_A250616000407011-video-index0
+Environment=PATH=/home/admin/smartpill/camera/venv/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/bash /home/admin/smartpill/camera/start_stream.sh
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

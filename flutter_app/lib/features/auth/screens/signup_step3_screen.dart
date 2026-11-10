@@ -21,19 +21,27 @@ _PwStrength _calcStrength(String pw) {
 extension _PwStrengthX on _PwStrength {
   String get label {
     switch (this) {
-      case _PwStrength.weak: return 'Weak';
-      case _PwStrength.fair: return 'Fair';
-      case _PwStrength.strong: return 'Strong';
-      case _PwStrength.veryStrong: return 'Very Strong';
+      case _PwStrength.weak:
+        return 'Weak';
+      case _PwStrength.fair:
+        return 'Fair';
+      case _PwStrength.strong:
+        return 'Strong';
+      case _PwStrength.veryStrong:
+        return 'Very Strong';
     }
   }
 
   Color get color {
     switch (this) {
-      case _PwStrength.weak: return const Color(0xFFEF4444);
-      case _PwStrength.fair: return const Color(0xFFF97316);
-      case _PwStrength.strong: return const Color(0xFF84CC16);
-      case _PwStrength.veryStrong: return const Color(0xFF00A36C);
+      case _PwStrength.weak:
+        return const Color(0xFFEF4444);
+      case _PwStrength.fair:
+        return const Color(0xFFF97316);
+      case _PwStrength.strong:
+        return const Color(0xFF84CC16);
+      case _PwStrength.veryStrong:
+        return const Color(0xFF00A36C);
     }
   }
 }
@@ -42,6 +50,7 @@ extension _PwStrengthX on _PwStrength {
 /// Stepper is rendered by the parent fixed header in main.dart.
 class SignupStep3Screen extends StatefulWidget {
   final String role;
+  final AuthService? authService;
   final String name;
   final String phone;
   final String? dob;
@@ -50,7 +59,8 @@ class SignupStep3Screen extends StatefulWidget {
   final String initialEmail;
   final String initialPassword;
   final String initialConfirmPassword;
-  final Function(String email, String password, String confirmPassword)? onDraftChanged;
+  final Function(String email, String password, String confirmPassword)?
+      onDraftChanged;
   final String? googleUid;
   final String? profilePhotoUrl;
   final VoidCallback onBack;
@@ -60,7 +70,8 @@ class SignupStep3Screen extends StatefulWidget {
 
   const SignupStep3Screen({
     super.key,
-    this.role = 'user',
+    this.role = 'patient',
+    this.authService,
     required this.name,
     required this.phone,
     required this.dob,
@@ -94,14 +105,16 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
   String? _errorMessage;
   _PwStrength? _pwStrength;
 
-  final AuthService _authService = AuthService();
+  late final AuthService _authService = widget.authService ?? AuthService();
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
     _emailController = TextEditingController(text: widget.initialEmail);
     _passwordController = TextEditingController(text: widget.initialPassword);
-    _confirmPasswordController = TextEditingController(text: widget.initialConfirmPassword);
+    _confirmPasswordController =
+        TextEditingController(text: widget.initialConfirmPassword);
     if (widget.initialPassword.isNotEmpty) {
       _pwStrength = _calcStrength(widget.initialPassword);
     }
@@ -137,10 +150,12 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
   }
 
   Future<void> _submitRegistration() async {
+    if (!mounted || _isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
     if (!_agreedToTerms) {
-      setState(() => _errorMessage = 'Please agree to the Terms and Privacy Policy.');
+      setState(() =>
+          _errorMessage = 'Please agree to the Terms and Privacy Policy.');
       return;
     }
 
@@ -152,6 +167,7 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
     }
 
     setState(() => _errorMessage = null);
+    _isSubmitting = true;
     widget.onCreatingChanged?.call(true);
 
     try {
@@ -171,7 +187,7 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
       } else {
         error = await _authService.signUp(
           email: _emailController.text.trim(),
-          password: _passwordController.text.trim(),
+          password: _passwordController.text,
           name: widget.name,
           role: widget.role,
           phone: widget.phone,
@@ -181,6 +197,7 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
         );
       }
 
+      if (!mounted) return;
       if (error != null) {
         setState(() => _errorMessage = error);
         widget.onCreatingChanged?.call(false);
@@ -188,9 +205,13 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
         widget.onSignupSuccess(widget.role, widget.name);
       }
     } catch (e) {
+      if (!mounted) return;
       final msg = e.toString();
-      setState(() => _errorMessage = msg.startsWith('Exception: ') ? msg.substring(11) : msg);
+      setState(() => _errorMessage =
+          msg.startsWith('Exception: ') ? msg.substring(11) : msg);
       widget.onCreatingChanged?.call(false);
+    } finally {
+      _isSubmitting = false;
     }
   }
 
@@ -225,7 +246,9 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                             style: TextStyle(
                               fontSize: 28,
                               fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : const Color(0xFF1F2937),
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1F2937),
                               letterSpacing: -0.5,
                             ),
                           ),
@@ -238,7 +261,9 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
-                              color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                              color: isDark
+                                  ? const Color(0xFF9CA3AF)
+                                  : const Color(0xFF6B7280),
                             ),
                           ),
                         ],
@@ -260,12 +285,15 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444), size: 20),
+                            const Icon(Icons.error_outline_rounded,
+                                color: Color(0xFFEF4444), size: 20),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(_errorMessage!,
                                   style: const TextStyle(
-                                      color: Color(0xFFB91C1C), fontSize: 13, fontWeight: FontWeight.w700)),
+                                      color: Color(0xFFB91C1C),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700)),
                             ),
                           ],
                         ),
@@ -273,41 +301,72 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                     ],
 
                     // EMAIL
-                    const _FieldLabel(icon: Icons.email_rounded, label: 'EMAIL', required: true),
+                    const _FieldLabel(
+                        icon: Icons.email_rounded,
+                        label: 'EMAIL',
+                        required: true),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       readOnly: isGoogleUser,
-                      style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1F2937), fontSize: 16, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                          color:
+                              isDark ? Colors.white : const Color(0xFF1F2937),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700),
                       decoration: _pillDecoration('you@example.com'),
-                      validator: (v) => v == null || !v.contains('@') ? 'Enter a valid email' : null,
+                      validator: (v) => v == null || !v.contains('@')
+                          ? 'Enter a valid email'
+                          : null,
                     ),
 
                     if (!isGoogleUser) ...[
                       const SizedBox(height: 18),
 
                       // PASSWORD
-                      const _FieldLabel(icon: Icons.lock_rounded, label: 'PASSWORD', required: true),
+                      const _FieldLabel(
+                          icon: Icons.lock_rounded,
+                          label: 'PASSWORD',
+                          required: true),
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
                         onChanged: _onPasswordChanged,
-                        style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1F2937), fontSize: 16, fontWeight: FontWeight.w700),
-                        decoration: _pillDecoration('At least 8 characters').copyWith(
+                        style: TextStyle(
+                            color:
+                                isDark ? Colors.white : const Color(0xFF1F2937),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700),
+                        decoration:
+                            _pillDecoration('At least 8 characters').copyWith(
                           suffixIcon: IconButton(
                             icon: Icon(
-                                _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280), size: 22),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: isDark
+                                    ? const Color(0xFF9CA3AF)
+                                    : const Color(0xFF6B7280),
+                                size: 22),
+                            onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword),
                           ),
                         ),
                         validator: (v) {
-                          if (v == null || v.isEmpty) return 'Password is required';
-                          if (v.length < 8) return 'Password must be at least 8 characters';
-                          if (!RegExp(r'[A-Z]').hasMatch(v)) return 'Add at least one uppercase letter';
-                          if (!RegExp(r'[0-9]').hasMatch(v)) return 'Add at least one number';
+                          if (v == null || v.isEmpty) {
+                            return 'Password is required';
+                          }
+                          if (v.length < 8) {
+                            return 'Password must be at least 8 characters';
+                          }
+                          if (!RegExp(r'[A-Z]').hasMatch(v)) {
+                            return 'Add at least one uppercase letter';
+                          }
+                          if (!RegExp(r'[0-9]').hasMatch(v)) {
+                            return 'Add at least one number';
+                          }
                           return null;
                         },
                       ),
@@ -320,23 +379,41 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                       const SizedBox(height: 18),
 
                       // CONFIRM PASSWORD
-                      const _FieldLabel(icon: Icons.lock_reset_rounded, label: 'CONFIRM PASSWORD', required: true),
+                      const _FieldLabel(
+                          icon: Icons.lock_reset_rounded,
+                          label: 'CONFIRM PASSWORD',
+                          required: true),
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _confirmPasswordController,
                         obscureText: _obscureConfirm,
-                        style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1F2937), fontSize: 16, fontWeight: FontWeight.w700),
-                        decoration: _pillDecoration('Repeat your password').copyWith(
+                        style: TextStyle(
+                            color:
+                                isDark ? Colors.white : const Color(0xFF1F2937),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700),
+                        decoration:
+                            _pillDecoration('Repeat your password').copyWith(
                           suffixIcon: IconButton(
                             icon: Icon(
-                                _obscureConfirm ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280), size: 22),
-                            onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                                _obscureConfirm
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: isDark
+                                    ? const Color(0xFF9CA3AF)
+                                    : const Color(0xFF6B7280),
+                                size: 22),
+                            onPressed: () => setState(
+                                () => _obscureConfirm = !_obscureConfirm),
                           ),
                         ),
                         validator: (v) {
-                          if (v == null || v.isEmpty) return 'Please confirm password';
-                          if (v != _passwordController.text) return 'Passwords do not match';
+                          if (v == null || v.isEmpty) {
+                            return 'Please confirm password';
+                          }
+                          if (v != _passwordController.text) {
+                            return 'Passwords do not match';
+                          }
                           return null;
                         },
                       ),
@@ -346,7 +423,8 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
 
                     // Terms Checkbox
                     GestureDetector(
-                      onTap: () => setState(() => _agreedToTerms = !_agreedToTerms),
+                      onTap: () =>
+                          setState(() => _agreedToTerms = !_agreedToTerms),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -354,14 +432,23 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                             width: 22,
                             height: 22,
                             decoration: BoxDecoration(
-                              color: _agreedToTerms ? const Color(0xFF00A36C) : (isDark ? const Color(0xFF121214) : Colors.white),
+                              color: _agreedToTerms
+                                  ? const Color(0xFF00A36C)
+                                  : (isDark
+                                      ? const Color(0xFF121214)
+                                      : Colors.white),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                  color: _agreedToTerms ? const Color(0xFF00A36C) : (isDark ? const Color(0xFF3F3F46) : const Color(0xFFD1D5DB)),
+                                  color: _agreedToTerms
+                                      ? const Color(0xFF00A36C)
+                                      : (isDark
+                                          ? const Color(0xFF3F3F46)
+                                          : const Color(0xFFD1D5DB)),
                                   width: 1.5),
                             ),
                             child: _agreedToTerms
-                                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                                ? const Icon(Icons.check_rounded,
+                                    size: 16, color: Colors.white)
                                 : null,
                           ),
                           const SizedBox(width: 10),
@@ -370,17 +457,23 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
                               text: TextSpan(
                                 text: 'I agree to the ',
                                 style: TextStyle(
-                                    fontSize: 14, color: isDark ? Colors.white : const Color(0xFF374151), fontWeight: FontWeight.w600),
+                                    fontSize: 14,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF374151),
+                                    fontWeight: FontWeight.w600),
                                 children: const [
                                   TextSpan(
                                       text: 'Terms',
                                       style: TextStyle(
-                                          color: Color(0xFF00A36C), fontWeight: FontWeight.w900)),
+                                          color: Color(0xFF00A36C),
+                                          fontWeight: FontWeight.w900)),
                                   TextSpan(text: ' and '),
                                   TextSpan(
                                       text: 'Privacy Policy',
                                       style: TextStyle(
-                                          color: Color(0xFF00A36C), fontWeight: FontWeight.w900)),
+                                          color: Color(0xFF00A36C),
+                                          fontWeight: FontWeight.w900)),
                                   TextSpan(text: '.'),
                                 ],
                               ),
@@ -415,11 +508,13 @@ class _SignupStep3ScreenState extends State<SignupStep3Screen> {
       border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(28),
           borderSide: BorderSide(
-              color: isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB))),
+              color:
+                  isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB))),
       enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(28),
           borderSide: BorderSide(
-              color: isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB))),
+              color:
+                  isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB))),
       focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(28),
           borderSide: const BorderSide(color: Color(0xFF00A36C), width: 2)),
@@ -457,7 +552,11 @@ class _PasswordStrengthBar extends StatelessWidget {
                   width: segW,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: filled ? strength.color : (isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB)),
+                    color: filled
+                        ? strength.color
+                        : (isDark
+                            ? const Color(0xFF27272A)
+                            : const Color(0xFFE5E7EB)),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -472,9 +571,17 @@ class _PasswordStrengthBar extends StatelessWidget {
             key: ValueKey(strength),
             children: [
               Text('Password strength: ',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280))),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? const Color(0xFF9CA3AF)
+                          : const Color(0xFF6B7280))),
               Text(strength.label,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: strength.color)),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: strength.color)),
             ],
           ),
         ),
@@ -488,7 +595,8 @@ class _FieldLabel extends StatelessWidget {
   final String label;
   final bool required;
 
-  const _FieldLabel({required this.icon, required this.label, required this.required});
+  const _FieldLabel(
+      {required this.icon, required this.label, required this.required});
 
   @override
   Widget build(BuildContext context) {
@@ -501,14 +609,18 @@ class _FieldLabel extends StatelessWidget {
             style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
+                color:
+                    isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280),
                 letterSpacing: 0.8)),
         if (required) ...[
           const SizedBox(width: 3),
-          const Text('*', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFEF4444))),
+          const Text('*',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFEF4444))),
         ],
       ],
     );
   }
 }
-

@@ -1,0 +1,99 @@
+{
+  "model": "pill_detector_hand_round2.pt",
+  "confidence": 0.35,
+  "guided": true,
+  "image_size": 384,
+  "false_positives": 0,
+  "images": [
+    {
+      "file": "0001.jpg",
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 0,
+        "detections": [],
+        "updated_at": 1792238021.3493493,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "expected_pills": 0
+    },
+    {
+      "file": "0002.jpg",
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 0,
+        "detections": [],
+        "updated_at": 1792238022.0213661,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "expected_pills": 0
+    },
+    {
+      "file": "0003.jpg",
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 0,
+        "detections": [],
+        "updated_at": 1792238022.4360566,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "expected_pills": 0
+    },
+    {
+      "file": "0004.jpg",
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 0,
+        "detections": [],
+        "updated_at": 1792238022.9002905,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "expected_pills": 0
+    },
+    {
+      "file": "0005.jpg",
+      "state": {
+        "mode": "yolo",
+        "status": "Hold pill inside guide",
+        "count": 0,
+        "detections": [],
+        "updated_at": 1792238023.523826,
+        "region": [
+          384,
+          180,
+          896,
+          540
+        ],
+        "stale": false
+      },
+      "expected_pills": 0
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "label": "empty_scene",
+  "session": "20261017T115208Z_66fec844",
+  "annotation_required": false,
+  "note": "Fresh empty-hand test: no pills visible in reviewed frames. Never training data.",
+  "images": [
+    "0001.jpg",
+    "0002.jpg",
+    "0003.jpg",
+    "0004.jpg",
+    "0005.jpg"
+  ],
+  "labels_dir": "labels",
+  "held_out_test": true
+}

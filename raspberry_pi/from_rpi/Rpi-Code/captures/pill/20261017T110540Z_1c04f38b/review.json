@@ -1,0 +1,326 @@
+{
+  "session": "20261017T110540Z_1c04f38b",
+  "review_complete": true,
+  "width": 1280,
+  "height": 720,
+  "images": [
+    {
+      "file": "0001.jpg",
+      "status": "accepted",
+      "box": [
+        730,
+        378,
+        764,
+        412
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0002.jpg",
+      "status": "accepted",
+      "box": [
+        725,
+        387,
+        760,
+        418
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0003.jpg",
+      "status": "accepted",
+      "box": [
+        735,
+        395,
+        769,
+        428
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0004.jpg",
+      "status": "accepted",
+      "box": [
+        730,
+        387,
+        763,
+        417
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0005.jpg",
+      "status": "accepted",
+      "box": [
+        732,
+        390,
+        767,
+        422
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0006.jpg",
+      "status": "accepted",
+      "box": [
+        711,
+        386,
+        744,
+        417
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0007.jpg",
+      "status": "accepted",
+      "box": [
+        758,
+        376,
+        789,
+        406
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0008.jpg",
+      "status": "accepted",
+      "box": [
+        746,
+        388,
+        776,
+        418
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0009.jpg",
+      "status": "accepted",
+      "box": [
+        724,
+        384,
+        756,
+        414
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0010.jpg",
+      "status": "accepted",
+      "box": [
+        737,
+        361,
+        765,
+        388
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0011.jpg",
+      "status": "accepted",
+      "box": [
+        631,
+        368,
+        659,
+        396
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0012.jpg",
+      "status": "accepted",
+      "box": [
+        637,
+        382,
+        665,
+        411
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0013.jpg",
+      "status": "accepted",
+      "box": [
+        620,
+        362,
+        652,
+        392
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0014.jpg",
+      "status": "excluded",
+      "reason": "Motion/transition",
+      "box": null
+    },
+    {
+      "file": "0015.jpg",
+      "status": "accepted",
+      "box": [
+        674,
+        380,
+        711,
+        405
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0016.jpg",
+      "status": "accepted",
+      "box": [
+        718,
+        360,
+        754,
+        385
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0017.jpg",
+      "status": "accepted",
+      "box": [
+        728,
+        379,
+        768,
+        407
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0018.jpg",
+      "status": "accepted",
+      "box": [
+        760,
+        384,
+        790,
+        404
+      ],
+      "method": "manual_box_correction"
+    },
+    {
+      "file": "0019.jpg",
+      "status": "accepted",
+      "box": [
+        452,
+        420,
+        490,
+        443
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0020.jpg",
+      "status": "accepted",
+      "box": [
+        558,
+        391,
+        592,
+        413
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0021.jpg",
+      "status": "accepted",
+      "box": [
+        521,
+        369,
+        553,
+        389
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0022.jpg",
+      "status": "accepted",
+      "box": [
+        550,
+        387,
+        585,
+        408
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0023.jpg",
+      "status": "accepted",
+      "box": [
+        537,
+        438,
+        574,
+        463
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0024.jpg",
+      "status": "excluded",
+      "reason": "Motion/transition",
+      "box": null
+    },
+    {
+      "file": "0025.jpg",
+      "status": "excluded",
+      "reason": "Pill heavily obscured by fingers",
+      "box": null
+    },
+    {
+      "file": "0026.jpg",
+      "status": "excluded",
+      "reason": "Pill heavily obscured by fingers",
+      "box": null
+    },
+    {
+      "file": "0027.jpg",
+      "status": "accepted",
+      "box": [
+        542,
+        430,
+        578,
+        466
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0028.jpg",
+      "status": "accepted",
+      "box": [
+        555,
+        427,
+        591,
+        461
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0029.jpg",
+      "status": "accepted",
+      "box": [
+        568,
+        418,
+        605,
+        453
+      ],
+      "method": "manual_seed_color_proposal"
+    },
+    {
+      "file": "0030.jpg",
+      "status": "accepted",
+      "box": [
+        569,
+        405,
+        608,
+        428
+      ],
+      "method": "manual_seed_color_proposal"
+    }
+  ],
+  "accepted_count": 26,
+  "excluded_count": 4,
+  "class_names": {
+    "0": "pill"
+  },
+  "split_group": "20261017T110540Z_1c04f38b",
+  "note": "Reviewed visible pill boxes. Full frames and guided crops are the same captures: keep them together in any future train/validation/test split.",
+  "training_run": "runs/detect/hand_pills_round2_v1"
+}

@@ -1,0 +1,6 @@
+{
+  "confidence": 0.35,
+  "image_size": 384,
+  "nms_iou": 0.45,
+  "guided": true
+}

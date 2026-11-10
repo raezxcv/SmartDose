@@ -1,3 +1,4 @@
+import 'package:smartdose/services/dose_outcome.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,10 +7,24 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'alerts_tab.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
+import 'package:smartdose/services/medication_schedule.dart';
+import 'package:smartdose/services/initial_data_stream.dart';
+import 'package:smartdose/shared/widgets/dispense_evidence_image.dart';
+import 'package:smartdose/services/medication_confirmation_service.dart';
 
 class PatientHistoryTab extends StatefulWidget {
   final String? patientUid;
-  const PatientHistoryTab({super.key, this.patientUid});
+  final FirebaseFirestore? firestore;
+  final String? Function()? currentUserUid;
+  final DateTime Function()? now;
+  final Duration loadTimeout;
+  const PatientHistoryTab(
+      {super.key,
+      this.patientUid,
+      this.firestore,
+      this.currentUserUid,
+      this.now,
+      this.loadTimeout = const Duration(seconds: 12)});
 
   @override
   State<PatientHistoryTab> createState() => _PatientHistoryTabState();
@@ -17,60 +32,135 @@ class PatientHistoryTab extends StatefulWidget {
 
 class _PatientHistoryTabState extends State<PatientHistoryTab> {
   String _historyFilter = 'Week';
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _historyLogsStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _schedulesStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _weeklyLogsStream;
+  final Set<String> _confirming = {};
+  String? get _actorUid => widget.currentUserUid != null
+      ? widget.currentUserUid!()
+      : FirebaseAuth.instance.currentUser?.uid;
 
-  String? get _uid => widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid;
-
-  DateTimeRange get _dateRange {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    switch (_historyFilter) {
-      case 'Today':
-        return DateTimeRange(start: today, end: today.add(const Duration(days: 1)));
-      case 'Month':
-        return DateTimeRange(
-            start: today.subtract(const Duration(days: 30)),
-            end: today.add(const Duration(days: 1)));
-      default: // Week
-        return DateTimeRange(
-            start: today.subtract(const Duration(days: 7)),
-            end: today.add(const Duration(days: 1)));
+  Future<void> _confirmTaken(
+      Map<String, dynamic> item, BuildContext sheet) async {
+    final id = item['docId'] as String?;
+    final patient = _uid, actor = _actorUid;
+    if (id == null ||
+        patient == null ||
+        actor != patient ||
+        !_confirming.add(id)) {
+      return;
+    }
+    try {
+      final accepted = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                  title: const Text('Confirm medication taken'),
+                  content: const Text(
+                      'Confirm only after you have taken this medication. The drop sensor and camera record dispensing separately.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Cancel')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('I have taken it'))
+                  ]));
+      if (accepted != true ||
+          !mounted ||
+          _uid != patient ||
+          _actorUid != actor) {
+        return;
+      }
+      await MedicationConfirmationService(_db)
+          .confirmTaken(logId: id, patientUid: patient, actorUid: actor!);
+      if (!mounted || _uid != patient || _actorUid != actor) return;
+      if (sheet.mounted) Navigator.pop(sheet);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Medication marked as taken.')));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Could not save the confirmation. Refresh history and try again.')));
+      }
+    } finally {
+      _confirming.remove(id);
     }
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>? get _historyLogsStream {
-    final uid = _uid;
-    if (uid == null) return null;
-    return FirebaseFirestore.instance
-        .collection('dispensingLogs')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
+  FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  String? get _uid =>
+      widget.patientUid ??
+      (widget.currentUserUid != null
+          ? widget.currentUserUid!()
+          : FirebaseAuth.instance.currentUser?.uid);
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _initStreams();
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>? get _schedulesStream {
-    final uid = _uid;
-    if (uid == null) return null;
-    return FirebaseFirestore.instance
-        .collection('schedules')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
+  @override
+  void didUpdateWidget(PatientHistoryTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.patientUid != widget.patientUid) _initStreams();
   }
 
-  // For the weekly chart — always last 7 days regardless of filter
-  Stream<QuerySnapshot<Map<String, dynamic>>>? get _weeklyLogsStream {
+  void _initStreams() {
     final uid = _uid;
-    if (uid == null) return null;
-    return FirebaseFirestore.instance
-        .collection('dispensingLogs')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
+    Stream<QuerySnapshot<Map<String, dynamic>>>? query(String collection) =>
+        uid == null
+            ? null
+            : withInitialDataDeadline(
+                _db
+                    .collection(collection)
+                    .where('patientUid', isEqualTo: uid)
+                    .snapshots(),
+                timeout: widget.loadTimeout);
+    _historyLogsStream = query('dispensingLogs');
+    _weeklyLogsStream = query('dispensingLogs');
+    _schedulesStream = query('schedules');
+  }
+
+  Widget _dataError(String message) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(children: [
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(
+              onPressed: () => setState(_initStreams),
+              child: const Text('Retry'))
+        ]),
+      );
+
+  DateTimeRange get _dateRange {
+    final now = _now;
+    final today = DateTime(now.year, now.month, now.day);
+    switch (_historyFilter) {
+      case 'Today':
+        return DateTimeRange(
+            start: today, end: today.add(const Duration(days: 1)));
+      case 'Month':
+        return DateTimeRange(
+            start: today.subtract(const Duration(days: 29)),
+            end: today.add(const Duration(days: 1)));
+      default: // Week
+        return DateTimeRange(
+            start: today.subtract(const Duration(days: 6)),
+            end: today.add(const Duration(days: 1)));
+    }
   }
 
   void _showRecordDetailSheet(Map<String, dynamic> item) {
     final name = item['medicationName'] ?? 'Medication';
     final dosage = item['dosage'] ?? '';
     final ts = item['timestamp'] as Timestamp?;
-    final timeStr = ts != null ? DateFormat('hh:mm a, MMM d').format(ts.toDate()) : '';
-    final status = (item['status'] as String? ?? 'taken').toLowerCase();
+    final timeStr = item['eventTimeKnown'] == false || ts == null
+        ? 'Time unknown'
+        : DateFormat('hh:mm a, MMM d').format(ts.toDate());
+    final status = doseOutcome(item);
     final photoUrl = item['capturedPhotoUrl'] ?? item['imageUrl'];
     final irVerified = item['irVerified'] as bool? ?? false;
     final comp = item['compartment'] ?? item['compCode'] ?? '';
@@ -89,35 +179,49 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         statusColor = const Color(0xFF2563EB);
         statusLabel = 'Dispensed';
         break;
+      case 'partial':
+        statusColor = const Color(0xFFD97706);
+        statusLabel = 'Partial Dispense';
+        break;
       case 'late':
         statusColor = const Color(0xFFD97706);
         statusLabel = 'Taken Late';
         break;
       case 'missed':
         statusColor = const Color(0xFFEF4444);
-        statusLabel = 'Missed Dose';
+        statusLabel =
+            item['isDerived'] == true ? 'Unconfirmed Dose' : 'Missed Dose';
         break;
       case 'expired':
         statusColor = const Color(0xFFEA580C);
         statusLabel = 'Expired';
         break;
       case 'failed':
+      case 'rejected':
       case 'error':
       case 'compartment_mismatch':
       case 'out_of_stock':
       case 'dispense_blocked':
         statusColor = const Color(0xFFDC2626);
-        statusLabel = status == 'compartment_mismatch'
-            ? 'Mismatch Error'
-            : (status == 'out_of_stock' ? 'Out of Stock' : 'Dispense Failed');
+        statusLabel = status == 'rejected'
+            ? 'Dispense Rejected'
+            : status == 'compartment_mismatch'
+                ? 'Mismatch Error'
+                : (status == 'out_of_stock'
+                    ? 'Out of Stock'
+                    : 'Dispense Failed');
         break;
       case 'emergency':
         statusColor = const Color(0xFFDC2626);
         statusLabel = 'Emergency Dispense';
         break;
-      default:
+      case 'taken':
         statusColor = const Color(0xFF059669);
         statusLabel = 'Taken';
+        break;
+      default:
+        statusColor = const Color(0xFF6B7280);
+        statusLabel = 'Unknown';
     }
 
     showModalBottomSheet(
@@ -141,7 +245,10 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   Expanded(
                     child: Text(
                       name,
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: primaryTextColor),
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: primaryTextColor),
                     ),
                   ),
                   IconButton(
@@ -150,7 +257,10 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   ),
                 ],
               ),
-              if (dosage.isNotEmpty || timeStr.isNotEmpty || comp.isNotEmpty || eventType != 'medication') ...[
+              if (dosage.isNotEmpty ||
+                  timeStr.isNotEmpty ||
+                  comp.isNotEmpty ||
+                  eventType != 'medication') ...[
                 const SizedBox(height: 4),
                 Text(
                   [
@@ -173,13 +283,9 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   color: const Color(0xFF111827),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: photoUrl != null && photoUrl.isNotEmpty
-                    ? Image.network(
-                        photoUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _buildPhotoPlaceholder(),
-                      )
-                    : _buildPhotoPlaceholder(),
+                child: DispenseEvidenceImage(
+                    path: item['capturedPhotoPath'] as String?,
+                    legacyUrl: photoUrl as String?),
               ),
 
               const SizedBox(height: 16),
@@ -196,17 +302,25 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.sensors_rounded, color: Color(0xFF00A36C), size: 18),
+                        const Icon(Icons.sensors_rounded,
+                            color: Color(0xFF00A36C), size: 18),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'IR Sensor – Pill Removal Detected',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: primaryTextColor),
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: primaryTextColor),
                           ),
                         ),
                         Icon(
-                          irVerified ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                          color: irVerified ? const Color(0xFF059669) : secondaryTextColor,
+                          irVerified
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: irVerified
+                              ? const Color(0xFF059669)
+                              : secondaryTextColor,
                           size: 18,
                         ),
                       ],
@@ -214,17 +328,25 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        const Icon(Icons.camera_alt_outlined, color: Color(0xFF00A36C), size: 18),
+                        const Icon(Icons.camera_alt_outlined,
+                            color: Color(0xFF00A36C), size: 18),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Raspberry Pi Camera – Intake Snapshot',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: primaryTextColor),
+                            'Raspberry Pi Camera – Chute Snapshot',
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: primaryTextColor),
                           ),
                         ),
                         Icon(
-                          (photoUrl != null && photoUrl.isNotEmpty) ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                          color: (photoUrl != null && photoUrl.isNotEmpty) ? const Color(0xFF059669) : secondaryTextColor,
+                          DispenseEvidenceImage.hasPhoto(item)
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: DispenseEvidenceImage.hasPhoto(item)
+                              ? const Color(0xFF059669)
+                              : secondaryTextColor,
                           size: 18,
                         ),
                       ],
@@ -232,20 +354,29 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        const Icon(Icons.verified_rounded, size: 18, color: Color(0xFF00A36C)),
+                        const Icon(Icons.verified_rounded,
+                            size: 18, color: Color(0xFF00A36C)),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text('Intake Status', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: primaryTextColor)),
+                          child: Text('Intake Status',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryTextColor)),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: statusColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             statusLabel,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: statusColor),
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: statusColor),
                           ),
                         ),
                       ],
@@ -255,12 +386,16 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFFEF4444)),
+                          const Icon(Icons.info_outline_rounded,
+                              size: 18, color: Color(0xFFEF4444)),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               reason,
-                              style: const TextStyle(fontSize: 12, color: Color(0xFFEF4444), fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFFEF4444),
+                                  fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -270,6 +405,15 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 ),
               ),
 
+              if (status == 'dispensed' &&
+                  _actorUid == _uid &&
+                  item['docId'] != null) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                    onPressed: () => _confirmTaken(item, ctx),
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('I took this medication')),
+              ],
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -277,37 +421,22 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF00A36C),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24)),
                     elevation: 0,
                   ),
                   onPressed: () => Navigator.pop(ctx),
                   child: const Text('Close',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white)),
                 ),
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildPhotoPlaceholder() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.camera_alt_outlined, size: 40, color: Colors.grey.shade600),
-        const SizedBox(height: 12),
-        const Text(
-          'No camera snapshot available',
-          style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Photo captured by Raspberry Pi during dispense',
-          style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
-        ),
-      ],
     );
   }
 
@@ -331,7 +460,11 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 children: [
                   Text(
                     'History',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: primaryTextColor, letterSpacing: -0.5),
+                    style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: primaryTextColor,
+                        letterSpacing: -0.5),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -355,12 +488,16 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.04),
+                        color: Colors.black.withValues(
+                            alpha: theme.brightness == Brightness.dark
+                                ? 0.2
+                                : 0.04),
                         blurRadius: 10,
                       ),
                     ],
                   ),
-                  child: Icon(LucideIcons.bell, color: primaryTextColor, size: 20),
+                  child:
+                      Icon(LucideIcons.bell, color: primaryTextColor, size: 20),
                 ),
               ),
             ],
@@ -386,20 +523,29 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _weeklyLogsStream,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _dataError('Could not load intake records.');
+        }
+        if (!snapshot.hasData &&
+            snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+              padding: EdgeInsets.all(24), child: SmartDoseLoading(size: 80));
+        }
         final docs = snapshot.data?.docs ?? [];
 
         // Build per-day taken counts for last 7 days
-        final now = DateTime.now();
+        final now = _now;
         final today = DateTime(now.year, now.month, now.day);
         final Map<int, int> takenPerDay = {}; // dayOffset (0=6d ago, 6=today)
         final Map<int, int> scheduledPerDay = {};
         for (int i = 0; i < 7; i++) {
           takenPerDay[i] = 0;
-          scheduledPerDay[i] = 1; // avoid division by zero
+          scheduledPerDay[i] = 0;
         }
 
         for (final doc in docs) {
           final data = doc.data();
+          if (data['eventTimeKnown'] == false) continue;
           final ts = data['timestamp'] as Timestamp?;
           if (ts == null) continue;
           final date = ts.toDate();
@@ -407,7 +553,7 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
           final diff = today.difference(dayDate).inDays;
           if (diff < 0 || diff > 6) continue;
           final dayIdx = 6 - diff;
-          if (data['status'] == 'taken') {
+          if (isRecordedIntake(data)) {
             takenPerDay[dayIdx] = (takenPerDay[dayIdx] ?? 0) + 1;
           }
           scheduledPerDay[dayIdx] = (scheduledPerDay[dayIdx] ?? 0) + 1;
@@ -415,15 +561,22 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
 
         // Compute weekly adherence %
         final totalTaken = takenPerDay.values.fold(0, (a, b) => a + b);
-        final totalScheduled = docs.isEmpty ? 0 : docs.length;
-        final adherencePct = docs.isEmpty ? 92 : (totalScheduled > 0 ? (totalTaken / totalScheduled * 100).round() : 0);
+        final totalScheduled = scheduledPerDay.values.fold(0, (a, b) => a + b);
+        final adherenceText = totalScheduled == 0
+            ? '—'
+            : '${(totalTaken / totalScheduled * 100).round()}%';
 
         return Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
             color: cardBgColor,
             borderRadius: BorderRadius.circular(32),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04), blurRadius: 16, offset: const Offset(0, 4))],
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4))
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,22 +588,36 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$adherencePct%',
-                        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: primaryTextColor, letterSpacing: -1),
+                        adherenceText,
+                        style: TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            color: primaryTextColor,
+                            letterSpacing: -1),
                       ),
                       const SizedBox(height: 2),
-                      Text('Weekly adherence', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: secondaryTextColor)),
+                      Text('Weekly intake records',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: secondaryTextColor)),
                     ],
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF064E3B) : const Color(0xFFDCFCE7),
+                      color: isDark
+                          ? const Color(0xFF064E3B)
+                          : const Color(0xFFDCFCE7),
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: const Text(
-                      '+4% vs last week',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF00A36C)),
+                    child: Text(
+                      '$totalScheduled dose records',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF00A36C)),
                     ),
                   ),
                 ],
@@ -468,29 +635,38 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                         getTooltipItem: (group, groupIndex, rod, rodIndex) {
                           return BarTooltipItem(
                             '${rod.toY.round()}%',
-                            TextStyle(color: primaryTextColor, fontWeight: FontWeight.bold),
+                            TextStyle(
+                                color: primaryTextColor,
+                                fontWeight: FontWeight.bold),
                           );
                         },
                       ),
                     ),
                     titlesData: FlTitlesData(
                       show: true,
-                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
                       bottomTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true,
                           reservedSize: 28,
                           getTitlesWidget: (val, meta) {
-                            final date = today.subtract(Duration(days: 6 - val.toInt()));
+                            final date =
+                                today.subtract(Duration(days: 6 - val.toInt()));
                             final dayStr = DateFormat('EEE').format(date);
                             final twoLetter = dayStr.substring(0, 2);
                             return Padding(
                               padding: const EdgeInsets.only(top: 6.0),
                               child: Text(
                                 twoLetter,
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: secondaryTextColor),
                               ),
                             );
                           },
@@ -501,10 +677,11 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     borderData: FlBorderData(show: false),
                     barGroups: List.generate(7, (i) {
                       final taken = takenPerDay[i] ?? 0;
-                      final scheduled = scheduledPerDay[i] ?? 1;
-                      final pct = (taken / scheduled * 100).clamp(0.0, 100.0);
-                      final fallbackPct = [92.0, 72.0, 95.0, 52.0, 95.0, 75.0, 90.0][i];
-                      return _makeBarGroup(i, docs.isEmpty ? fallbackPct : pct, isDark);
+                      final scheduled = scheduledPerDay[i] ?? 0;
+                      final pct = scheduled == 0
+                          ? 0.0
+                          : (taken / scheduled * 100).clamp(0.0, 100.0);
+                      return _makeBarGroup(i, pct, isDark);
                     }),
                   ),
                 ),
@@ -557,7 +734,8 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+            color: Colors.black.withValues(
+                alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
             blurRadius: 10,
           ),
         ],
@@ -630,7 +808,11 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _historyLogsStream,
       builder: (context, logsSnapshot) {
-        if (logsSnapshot.connectionState == ConnectionState.waiting) {
+        if (logsSnapshot.hasError) {
+          return _dataError('Could not load medication history.');
+        }
+        if (!logsSnapshot.hasData &&
+            logsSnapshot.connectionState == ConnectionState.waiting) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
@@ -642,8 +824,15 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _schedulesStream,
           builder: (context, schedSnapshot) {
+            if (schedSnapshot.hasError) {
+              return _dataError('Could not load medication schedules.');
+            }
+            if (!schedSnapshot.hasData &&
+                schedSnapshot.connectionState == ConnectionState.waiting) {
+              return const SmartDoseLoading(size: 80);
+            }
             final range = _dateRange;
-            final now = DateTime.now();
+            final now = _now;
             final today = DateTime(now.year, now.month, now.day);
             final yesterday = today.subtract(const Duration(days: 1));
 
@@ -655,9 +844,15 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
             for (final doc in logDocs) {
               final data = doc.data();
               final ts = data['timestamp'] as Timestamp?;
+              if (ts == null && data['eventTimeKnown'] == false) {
+                allEvents.add({...data, 'docId': doc.id});
+                seenEventKeys.add(doc.id);
+                continue;
+              }
               if (ts == null) continue;
               final date = ts.toDate();
-              if ((date.isAfter(range.start.subtract(const Duration(seconds: 1))) ||
+              if ((date.isAfter(
+                          range.start.subtract(const Duration(seconds: 1))) ||
                       date.isAtSameMomentAs(range.start)) &&
                   date.isBefore(range.end)) {
                 final docId = doc.id;
@@ -675,42 +870,44 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
               final schedData = schedDoc.data();
               final rawTime = schedData['scheduledTime'] as Timestamp?;
               if (rawTime == null) continue;
-              final timeOfDay = rawTime.toDate();
-              final medName = (schedData['medicationName'] as String? ?? '').trim();
-              final comp = schedData['compartment'] ?? schedData['compCode'] ?? '';
+              final medName =
+                  (schedData['medicationName'] as String? ?? '').trim();
+              final comp =
+                  schedData['compartment'] ?? schedData['compCode'] ?? '';
 
               // Check days in range up to today
               int daysCount = effectiveEnd.difference(range.start).inDays + 1;
               for (int d = 0; d < daysCount; d++) {
                 final dayCursor = range.start.add(Duration(days: d));
-                final scheduledDoseTime = DateTime(
-                  dayCursor.year,
-                  dayCursor.month,
-                  dayCursor.day,
-                  timeOfDay.hour,
-                  timeOfDay.minute,
-                );
+                final scheduledDoseTime =
+                    scheduledDoseForDay(schedData, dayCursor);
+                if (scheduledDoseTime == null) continue;
 
                 // Dose must be in the past by at least 30 minutes to be marked as missed
-                if (scheduledDoseTime.isBefore(now.subtract(const Duration(minutes: 30))) &&
-                    (scheduledDoseTime.isAfter(range.start.subtract(const Duration(seconds: 1))) ||
+                if (scheduledDoseTime
+                        .isBefore(now.subtract(const Duration(minutes: 30))) &&
+                    (scheduledDoseTime.isAfter(
+                            range.start.subtract(const Duration(seconds: 1))) ||
                         scheduledDoseTime.isAtSameMomentAs(range.start)) &&
                     scheduledDoseTime.isBefore(range.end)) {
                   // Check if there is an existing log for this medication around this time
                   final hasMatchingLog = allEvents.any((ev) {
+                    if (ev['eventTimeKnown'] == false) return false;
                     final evTs = ev['timestamp'] as Timestamp?;
                     if (evTs == null) return false;
                     final evDate = evTs.toDate();
                     final sameMed = (ev['medicationName'] as String? ?? '')
-                        .trim()
-                        .toLowerCase() ==
+                            .trim()
+                            .toLowerCase() ==
                         medName.toLowerCase();
-                    final diffMin = evDate.difference(scheduledDoseTime).inMinutes.abs();
+                    final diffMin =
+                        evDate.difference(scheduledDoseTime).inMinutes.abs();
                     return sameMed && diffMin <= 60;
                   });
 
                   if (!hasMatchingLog) {
-                    final derivedId = 'derived_missed_${schedDoc.id}_${scheduledDoseTime.year}_${scheduledDoseTime.month}_${scheduledDoseTime.day}';
+                    final derivedId =
+                        'derived_missed_${schedDoc.id}_${scheduledDoseTime.year}_${scheduledDoseTime.month}_${scheduledDoseTime.day}';
                     if (!seenEventKeys.contains(derivedId)) {
                       seenEventKeys.add(derivedId);
                       allEvents.add({
@@ -720,7 +917,8 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                         'compartment': comp,
                         'status': 'missed',
                         'type': 'missed_dose',
-                        'reason': 'Scheduled dose time passed with no confirmed intake or dispensing',
+                        'reason':
+                            'Scheduled dose time passed with no confirmed intake or dispensing',
                         'timestamp': Timestamp.fromDate(scheduledDoseTime),
                         'isDerived': true,
                       });
@@ -748,10 +946,15 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 ),
                 child: Column(
                   children: [
-                    Icon(Icons.history_rounded, size: 48, color: secondaryTextColor.withValues(alpha: 0.4)),
+                    Icon(Icons.history_rounded,
+                        size: 48,
+                        color: secondaryTextColor.withValues(alpha: 0.4)),
                     const SizedBox(height: 16),
                     Text('No records found',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor)),
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: primaryTextColor)),
                     const SizedBox(height: 8),
                     Text(
                       'No medication events recorded for this period yet.',
@@ -766,6 +969,12 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
             // Group events by day label
             final Map<String, List<Map<String, dynamic>>> grouped = {};
             for (final ev in allEvents) {
+              if (ev['eventTimeKnown'] == false) {
+                grouped
+                    .putIfAbsent('Time unknown', () => <Map<String, dynamic>>[])
+                    .add(ev);
+                continue;
+              }
               final ts = ev['timestamp'] as Timestamp?;
               if (ts == null) continue;
               final date = ts.toDate();
@@ -780,7 +989,9 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 label = DateFormat('EEEE, MMM d').format(dayDate);
               }
 
-              grouped.putIfAbsent(label, () => <Map<String, dynamic>>[]).add(ev);
+              grouped
+                  .putIfAbsent(label, () => <Map<String, dynamic>>[])
+                  .add(ev);
             }
 
             return Column(
@@ -793,7 +1004,10 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                       padding: const EdgeInsets.only(bottom: 12, top: 4),
                       child: Text(
                         entry.key,
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: primaryTextColor),
                       ),
                     ),
                     ...entry.value.map((item) => _buildHistoryCard(item)),
@@ -811,11 +1025,12 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
   Widget _buildHistoryCard(Map<String, dynamic> item) {
     final name = item['medicationName'] ?? 'Medication';
     final dosage = item['dosage'] ?? '';
-    final status = (item['status'] as String? ?? 'taken').toLowerCase();
+    final status = doseOutcome(item);
     final ts = item['timestamp'] as Timestamp?;
-    final timeStr = ts != null ? DateFormat('hh:mm a').format(ts.toDate()) : '';
-    final hasPhoto = (item['capturedPhotoUrl'] ?? item['imageUrl']) != null &&
-        (item['capturedPhotoUrl'] ?? item['imageUrl']).isNotEmpty;
+    final timeStr = item['eventTimeKnown'] == false || ts == null
+        ? 'Time unknown'
+        : DateFormat('hh:mm a').format(ts.toDate());
+    final hasPhoto = DispenseEvidenceImage.hasPhoto(item);
     final comp = item['compartment'] ?? item['compCode'] ?? '';
 
     final theme = Theme.of(context);
@@ -831,10 +1046,18 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
 
     switch (status) {
       case 'dispensed':
-        bg = isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.4) : const Color(0xFFDBEAFE);
+        bg = isDark
+            ? const Color(0xFF1E3A8A).withValues(alpha: 0.4)
+            : const Color(0xFFDBEAFE);
         textCol = const Color(0xFF2563EB);
         icon = LucideIcons.pill;
         displayStatus = 'Dispensed';
+        break;
+      case 'partial':
+        bg = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
+        textCol = const Color(0xFFD97706);
+        icon = Icons.warning_amber_rounded;
+        displayStatus = 'Partial Dispense';
         break;
       case 'late':
         bg = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
@@ -846,7 +1069,7 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         bg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
         textCol = const Color(0xFFEF4444);
         icon = Icons.cancel_outlined;
-        displayStatus = 'Missed';
+        displayStatus = item['isDerived'] == true ? 'Unconfirmed' : 'Missed';
         break;
       case 'expired':
         bg = isDark ? const Color(0xFF7C2D12) : const Color(0xFFFFEDD5);
@@ -855,6 +1078,7 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         displayStatus = 'Expired';
         break;
       case 'failed':
+      case 'rejected':
       case 'error':
       case 'compartment_mismatch':
       case 'out_of_stock':
@@ -862,9 +1086,11 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         bg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
         textCol = const Color(0xFFDC2626);
         icon = Icons.warning_amber_rounded;
-        displayStatus = status == 'compartment_mismatch'
-            ? 'Mismatch'
-            : (status == 'out_of_stock' ? 'Out of Stock' : 'Failed');
+        displayStatus = status == 'rejected'
+            ? 'Rejected'
+            : status == 'compartment_mismatch'
+                ? 'Mismatch'
+                : (status == 'out_of_stock' ? 'Out of Stock' : 'Failed');
         break;
       case 'emergency':
         bg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
@@ -872,11 +1098,17 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         icon = Icons.emergency_rounded;
         displayStatus = 'Emergency';
         break;
-      default:
+      case 'taken':
         bg = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
         textCol = const Color(0xFF00A36C);
         icon = Icons.check_circle_outline_rounded;
         displayStatus = 'Taken';
+        break;
+      default:
+        bg = isDark ? const Color(0xFF374151) : const Color(0xFFF3F4F6);
+        textCol = const Color(0xFF6B7280);
+        icon = Icons.help_outline_rounded;
+        displayStatus = 'Unknown';
     }
 
     return GestureDetector(
@@ -911,7 +1143,10 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 children: [
                   Text(
                     name,
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryTextColor),
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: primaryTextColor),
                   ),
                   const SizedBox(height: 2),
                   Row(
@@ -923,14 +1158,16 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                             if (comp.isNotEmpty) comp,
                             if (timeStr.isNotEmpty) timeStr,
                           ].join(' · '),
-                          style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                          style: TextStyle(
+                              fontSize: 13, color: secondaryTextColor),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (hasPhoto) ...[
                         const SizedBox(width: 6),
-                        const Icon(Icons.camera_alt_outlined, size: 13, color: Color(0xFF00A36C)),
+                        const Icon(Icons.camera_alt_outlined,
+                            size: 13, color: Color(0xFF00A36C)),
                       ],
                     ],
                   ),
@@ -940,10 +1177,12 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+              decoration: BoxDecoration(
+                  color: bg, borderRadius: BorderRadius.circular(16)),
               child: Text(
                 displayStatus,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textCol),
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.bold, color: textCol),
               ),
             ),
           ],

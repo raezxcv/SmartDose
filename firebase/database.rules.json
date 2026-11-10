@@ -1,10 +1,86 @@
 {
   "rules": {
-    "hardware": {
-      ".read": true,
-      ".write": true
+    ".read": false,
+    ".write": false,
+    "deviceAuthUids": {
+      ".read": false,
+      ".write": false
     },
-    ".read": "auth != null",
-    ".write": "auth != null"
+    "hardware": {
+      "$deviceId": {
+        "access": {
+          ".read": "(auth != null && auth.uid === root.child('deviceAuthUids').child($deviceId).val()) || (auth != null && (auth.uid === root.child('hardware').child($deviceId).child('access').child('patientUid').val() || root.child('hardware').child($deviceId).child('access').child('caregiverUids').child(auth.uid).val() === true))",
+          ".write": false,
+          ".validate": "newData.hasChild('patientUid')",
+          "patientUid": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          },
+          "caregiverUids": {
+            "$uid": {
+              ".validate": "newData.val() === true && $uid.length > 0 && $uid.length <= 128",
+              ".write": "(auth != null && auth.uid === root.child('hardware').child($deviceId).child('access').child('patientUid').val()) || (auth != null && auth.uid === $uid && !newData.exists() && root.child('deviceAuthUids').child($deviceId).isString())"
+            },
+            ".write": "auth != null && auth.uid === root.child('hardware').child($deviceId).child('access').child('patientUid').val()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() >= now - 5000 && newData.val() <= now + 5000",
+            ".write": "auth != null && auth.uid === root.child('hardware').child($deviceId).child('access').child('patientUid').val()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "commands": {
+          ".read": "(auth != null && auth.uid === root.child('deviceAuthUids').child($deviceId).val()) || (auth != null && (auth.uid === root.child('hardware').child($deviceId).child('access').child('patientUid').val() || root.child('hardware').child($deviceId).child('access').child('caregiverUids').child(auth.uid).val() === true))",
+          ".indexOn": [
+            "status"
+          ],
+          "$commandId": {
+            ".write": "(!data.exists() && newData.exists() && (auth != null && (auth.uid === root.child('hardware').child($deviceId).child('access').child('patientUid').val() || root.child('hardware').child($deviceId).child('access').child('caregiverUids').child(auth.uid).val() === true)) && newData.child('status').val() === 'pending' && newData.child('patientUid').val() === root.child('hardware').child($deviceId).child('access').child('patientUid').val() && newData.child('patientUid').val() !== '' && newData.child('requestedAt').isNumber() && newData.child('requestedAt').val() >= now - 120000 && newData.child('requestedAt').val() <= now + 5000) || (data.exists() && newData.exists() && (auth != null && auth.uid === root.child('deviceAuthUids').child($deviceId).val()) && newData.child('id').val() === data.child('id').val() && newData.child('type').val() === data.child('type').val() && newData.child('patientUid').val() === data.child('patientUid').val() && newData.child('requestedAt').val() === data.child('requestedAt').val() && newData.child('angle').val() === data.child('angle').val() && newData.child('slot').val() === data.child('slot').val() && newData.child('quantity').val() === data.child('quantity').val() && ((data.child('status').val() === 'pending' && newData.child('status').val() === 'processing' && newData.child('receivedAt').isNumber() && newData.child('receivedAt').val() >= now - 5000 && newData.child('receivedAt').val() <= now + 5000) || (data.child('status').val() === 'processing' && (newData.child('status').val() === 'completed' || newData.child('status').val() === 'failed' || newData.child('status').val() === 'rejected') && newData.child('receivedAt').val() === data.child('receivedAt').val())))",
+            ".validate": "newData.hasChildren(['id', 'type', 'patientUid', 'status', 'requestedAt']) && ((newData.child('type').val() === 'servo' && newData.hasChild('angle')) || (newData.child('type').val() === 'dispense' && newData.hasChildren(['slot', 'quantity'])) || newData.child('type').val() === 'emergency' || newData.child('type').val() === 'sync' || newData.child('type').val() === 'restart' || newData.child('type').val() === 'resume_schedules') && ((newData.child('status').val() === 'pending' && !newData.hasChild('receivedAt') && !newData.hasChild('completedAt') && !newData.hasChild('error')) || (newData.child('status').val() === 'processing' && newData.hasChild('receivedAt') && !newData.hasChild('completedAt') && !newData.hasChild('error')) || ((newData.child('status').val() === 'completed' || newData.child('status').val() === 'failed' || newData.child('status').val() === 'rejected') && newData.hasChildren(['receivedAt', 'completedAt'])))",
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $commandId && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "type": {
+              ".validate": "newData.isString() && (newData.val() === 'servo' || newData.val() === 'dispense' || newData.val() === 'emergency' || newData.val() === 'sync' || newData.val() === 'restart' || newData.val() === 'resume_schedules')"
+            },
+            "patientUid": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
+            },
+            "status": {
+              ".validate": "newData.isString() && (newData.val() === 'pending' || newData.val() === 'processing' || newData.val() === 'completed' || newData.val() === 'failed' || newData.val() === 'rejected')"
+            },
+            "requestedAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 5000"
+            },
+            "angle": {
+              ".validate": "newData.parent().child('type').val() === 'servo' && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 180"
+            },
+            "slot": {
+              ".validate": "newData.parent().child('type').val() === 'dispense' && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 10"
+            },
+            "quantity": {
+              ".validate": "newData.parent().child('type').val() === 'dispense' && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 5"
+            },
+            "receivedAt": {
+              ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('requestedAt').val() && newData.val() <= now + 5000"
+            },
+            "completedAt": {
+              ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('receivedAt').val() && newData.val() <= now + 5000"
+            },
+            "error": {
+              ".validate": "newData.isString() && newData.val().length <= 512"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "dispatched": {
+          ".read": "auth != null && auth.uid === root.child('deviceAuthUids').child($deviceId).val()",
+          ".write": "auth != null && auth.uid === root.child('deviceAuthUids').child($deviceId).val()"
+        }
+      }
+    }
   }
 }

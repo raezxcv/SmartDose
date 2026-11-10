@@ -16,7 +16,7 @@ class PatientHomeScreen extends StatefulWidget {
 
   const PatientHomeScreen({
     super.key,
-    this.userName = 'Maria Delgado',
+    this.userName = 'Patient',
     required this.onSignOut,
   });
 
@@ -59,6 +59,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
           _userFirestoreData = doc.data();
         });
       }
+    }, onError: (Object error) {
+      if (mounted) setState(() => _userFirestoreData = null);
     });
   }
 
@@ -78,6 +80,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
           _unreadAlertsCount = snapshot.docs.length;
         });
       }
+    }, onError: (Object error) {
+      if (mounted) setState(() => _unreadAlertsCount = 0);
     });
   }
 
@@ -92,13 +96,14 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
 
   String get _userInitials {
     final name = _displayName.trim();
-    final parts = name.split(' ');
+    final parts =
+        name.split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
       return parts[0][0].toUpperCase();
     }
-    return 'MD';
+    return 'SD';
   }
 
   final List<int> _tabHistory = [0];
@@ -121,19 +126,21 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
       return;
     }
 
-    final batch = FirebaseFirestore.instance.batch();
     final unreadDocs = await FirebaseFirestore.instance
         .collection('notifications')
         .doc(user.uid)
         .collection('items')
         .where('isRead', isEqualTo: false)
-        .get();
+        .get()
+        .timeout(const Duration(seconds: 12));
 
-    for (var doc in unreadDocs.docs) {
-      batch.update(doc.reference, {'isRead': true});
+    for (var start = 0; start < unreadDocs.docs.length; start += 450) {
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in unreadDocs.docs.skip(start).take(450)) {
+        batch.update(doc.reference, {'isRead': true});
+      }
+      await batch.commit().timeout(const Duration(seconds: 12));
     }
-
-    await batch.commit();
 
     if (mounted) {
       setState(() => _unreadAlertsCount = 0);
@@ -169,13 +176,15 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
         } else {
           final now = DateTime.now();
           if (_lastBackPressTime == null ||
-              now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
+              now.difference(_lastBackPressTime!) >
+                  const Duration(seconds: 2)) {
             _lastBackPressTime = now;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: const Row(
                   children: [
-                    Icon(Icons.touch_app_rounded, color: Colors.white, size: 18),
+                    Icon(Icons.touch_app_rounded,
+                        color: Colors.white, size: 18),
                     SizedBox(width: 8),
                     Text('Press back again to exit'),
                   ],
@@ -184,7 +193,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                 duration: const Duration(seconds: 2),
                 behavior: SnackBarBehavior.floating,
                 margin: const EdgeInsets.only(bottom: 80, left: 40, right: 40),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)),
               ),
             );
           } else {
@@ -207,7 +217,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                 onGoToAlerts: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => PatientAlertsTab(onMarkAllRead: _markAllNotificationsRead),
+                    builder: (_) => PatientAlertsTab(
+                        onMarkAllRead: _markAllNotificationsRead),
                   ),
                 ),
                 onGoToProfile: () => _switchTab(3),
@@ -223,7 +234,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
               PatientProfileTab(
                 fallbackName: _displayName,
                 onSignOut: widget.onSignOut,
-                onNavigateToInventory: () => _switchTab(1, section: 'inventory'),
+                onNavigateToInventory: () =>
+                    _switchTab(1, section: 'inventory'),
               ),
             ],
           ),
@@ -254,7 +266,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     );
   }
 
-  Widget _buildNavItem(int index, IconData icon, String label, {int badgeCount = 0}) {
+  Widget _buildNavItem(int index, IconData icon, String label,
+      {int badgeCount = 0}) {
     final isSelected = _currentIndex == index;
     final theme = Theme.of(context);
     const primaryColor = Color(0xFF00A36C);
@@ -290,7 +303,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFEF4444),
                         shape: BoxShape.circle,
-                        border: Border.all(color: theme.colorScheme.surface, width: 1.5),
+                        border: Border.all(
+                            color: theme.colorScheme.surface, width: 1.5),
                       ),
                     ),
                   ),

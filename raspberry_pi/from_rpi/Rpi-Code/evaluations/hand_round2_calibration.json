@@ -1,0 +1,46 @@
+{
+  "scope": "Threshold chosen using earlier guide-aligned validation frames only; just seven positive photos and one negative, so fresh camera tests are required.",
+  "selection": "Maximum F1 among thresholds with at most one false detection; ties prefer fewer false detections, then higher confidence.",
+  "scores": [
+    {
+      "confidence": 0.6,
+      "true_positives": 3,
+      "false_positives": 0,
+      "missed_pills": 4,
+      "f1": 0.6,
+      "report": "evaluations/hand_round2_val_060/results.json"
+    },
+    {
+      "confidence": 0.5,
+      "true_positives": 3,
+      "false_positives": 0,
+      "missed_pills": 4,
+      "f1": 0.6,
+      "report": "evaluations/hand_round2_val_050/results.json"
+    },
+    {
+      "confidence": 0.45,
+      "true_positives": 3,
+      "false_positives": 0,
+      "missed_pills": 4,
+      "f1": 0.6,
+      "report": "evaluations/hand_round2_val_045/results.json"
+    },
+    {
+      "confidence": 0.35,
+      "true_positives": 5,
+      "false_positives": 0,
+      "missed_pills": 2,
+      "f1": 0.8333333333333334,
+      "report": "evaluations/hand_round2_val_035/results.json"
+    }
+  ],
+  "selected": {
+    "confidence": 0.35,
+    "true_positives": 5,
+    "false_positives": 0,
+    "missed_pills": 2,
+    "f1": 0.8333333333333334,
+    "report": "evaluations/hand_round2_val_035/results.json"
+  }
+}

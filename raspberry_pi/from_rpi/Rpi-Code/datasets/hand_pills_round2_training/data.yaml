@@ -1,0 +1,6 @@
+path: /home/admin/smartpill/camera/datasets/hand_pills_round2_training
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: pill

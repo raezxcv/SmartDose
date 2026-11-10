@@ -1,0 +1,24 @@
+{
+  "label": "pill",
+  "session": "20261017T082734Z_31d3f302",
+  "annotation_required": false,
+  "note": "Label supplied by user; not inferred from camera",
+  "images": [
+    "0001.jpg"
+  ],
+  "classes": {
+    "0": "pill"
+  },
+  "annotations": {
+    "0001.jpg": {
+      "label_file": "0001.txt",
+      "box_xyxy": [
+        677,
+        262,
+        746,
+        301
+      ],
+      "source": "visual annotation"
+    }
+  }
+}

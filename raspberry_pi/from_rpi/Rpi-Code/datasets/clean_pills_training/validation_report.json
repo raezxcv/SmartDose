@@ -1,0 +1,13 @@
+{
+  "new_photos": 405,
+  "earlier_training_photos": 88,
+  "counts": {
+    "train": 432,
+    "val": 42,
+    "test": 19
+  },
+  "valid_label_bounds": true,
+  "burst_groups_disjoint": true,
+  "no_exact_duplicates_across_splits": true,
+  "note": "15-second capture groups are not shared across splits; nearby shots across group boundaries can still be similar."
+}

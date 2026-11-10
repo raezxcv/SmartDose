@@ -16,7 +16,8 @@ class ConfirmPairingDialog extends StatefulWidget {
 class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
   final PairingService _pairingService = PairingService();
   final String? _caregiverUid = FirebaseAuth.instance.currentUser?.uid;
-  final String _caregiverName = FirebaseAuth.instance.currentUser?.displayName ?? 'Caregiver';
+  final String _caregiverName =
+      FirebaseAuth.instance.currentUser?.displayName ?? 'Caregiver';
   final String _caregiverEmail = FirebaseAuth.instance.currentUser?.email ?? '';
 
   String _selectedRelationship = 'Daughter';
@@ -34,6 +35,7 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
   ];
 
   Future<void> _sendRequest() async {
+    if (_isSubmitting) return;
     if (_caregiverUid == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please log in to send pairing request.')),
@@ -56,12 +58,14 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
 
       if (mounted) {
         setState(() => _isSubmitting = false);
-        Navigator.pop(context); // Close dialog
+        final navigator = Navigator.of(context);
+        navigator.pop(); // Close dialog
 
         showDialog(
-          context: context,
+          context: navigator.context,
           builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: const Text('Pairing Request Sent!'),
             content: Text(
               'A connection request has been sent to ${widget.patientData['name']}. Once the patient approves on their SmartDose app, your accounts will be linked.',
@@ -73,9 +77,11 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF00A36C),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: const Text('OK',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -131,7 +137,10 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
             // Patient Name & Info
             Text(
               patientName,
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: primaryTextColor),
+              style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: primaryTextColor),
               textAlign: TextAlign.center,
             ),
             if (patientEmail.isNotEmpty || age != null) ...[
@@ -150,20 +159,25 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7),
+                  color: isDark
+                      ? const Color(0xFF451A03)
+                      : const Color(0xFFFEF3C7),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: const Color(0xFFFDE68A)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 22),
+                    const Icon(Icons.warning_amber_rounded,
+                        color: Color(0xFFD97706), size: 22),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'This patient already has an active caregiver paired. If you need to manage this patient, please ask them to unlink their existing caregiver first.',
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
+                          color: isDark
+                              ? const Color(0xFFFDE68A)
+                              : const Color(0xFF92400E),
                           height: 1.35,
                         ),
                       ),
@@ -181,7 +195,10 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Select Your Relationship',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: primaryTextColor),
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: primaryTextColor),
                 ),
               ),
               const SizedBox(height: 12),
@@ -196,15 +213,19 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
                     label: Text(rel),
                     selected: isSelected,
                     selectedColor: emerald,
-                    backgroundColor: isDark ? const Color(0xFF27272A) : const Color(0xFFF3F4F6),
+                    backgroundColor: isDark
+                        ? const Color(0xFF27272A)
+                        : const Color(0xFFF3F4F6),
                     labelStyle: TextStyle(
                       color: isSelected
                           ? Colors.white
                           : (isDark ? Colors.white70 : const Color(0xFF4B5563)),
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
                       fontSize: 13,
                     ),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                     side: BorderSide.none,
                     onSelected: (selected) {
                       if (selected) {
@@ -223,18 +244,25 @@ class _ConfirmPairingDialogState extends State<ConfirmPairingDialog> {
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                onPressed: (isAlreadyLinked || _isSubmitting) ? null : _sendRequest,
+                onPressed:
+                    (isAlreadyLinked || _isSubmitting) ? null : _sendRequest,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: emerald,
                   disabledBackgroundColor: Colors.grey.shade400,
                   elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
                 ),
                 child: _isSubmitting
                     ? const SmartDoseLoading(size: 32, color: Colors.white)
                     : Text(
-                        isAlreadyLinked ? 'Patient Already Linked' : 'Send Connection Request',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                        isAlreadyLinked
+                            ? 'Patient Already Linked'
+                            : 'Send Connection Request',
+                        style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white),
                       ),
               ),
             ),

@@ -1,0 +1,198 @@
+{
+  "session": "20261017T112433Z_ee56166d",
+  "review_complete": true,
+  "width": 1280,
+  "height": 720,
+  "images": [
+    {
+      "file": "0001.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0002.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0003.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0004.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0005.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0006.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0007.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0008.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0009.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0010.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0011.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0012.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0013.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0014.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0015.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0016.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0017.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0018.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0019.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0020.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0021.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0022.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0023.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0024.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0025.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0026.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0027.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0028.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0029.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    },
+    {
+      "file": "0030.jpg",
+      "status": "negative",
+      "box": null,
+      "reason": "Reviewed empty hand; user confirmed no pills"
+    }
+  ],
+  "accepted_count": 30,
+  "positive_count": 0,
+  "negative_count": 30,
+  "excluded_count": 0,
+  "class_names": {
+    "0": "pill"
+  },
+  "split_group": "20261017T112433Z_ee56166d",
+  "note": "Full frames and guide crops share captures; keep together in splits. ",
+  "training_run": "runs/detect/hand_pills_round2_v1"
+}

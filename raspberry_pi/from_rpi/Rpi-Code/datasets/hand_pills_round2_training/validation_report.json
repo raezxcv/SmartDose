@@ -1,0 +1,10 @@
+{
+  "image_counts": {
+    "train": 248,
+    "val": 50,
+    "test": 19
+  },
+  "valid_label_bounds": true,
+  "new_sessions_training_only": true,
+  "no_exact_duplicates_across_splits": true
+}

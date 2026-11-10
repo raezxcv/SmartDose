@@ -1,0 +1,10 @@
+{
+  "name": "smartdose-firebase-rules-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "firebase": "10.14.0"
+  }
+}

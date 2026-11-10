@@ -1,0 +1,205 @@
+{
+  "model": "/home/admin/smartpill/camera/pill_detector_hand_round2.pt",
+  "training_epoch": null,
+  "image_size": 384,
+  "confidence_threshold": 0.35,
+  "nms_iou": 0.45,
+  "iou_threshold": 0.5,
+  "images": [
+    {
+      "file": "guide_20261017T111030Z_bfba4381_0023.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T111906Z_d9a63366_0026.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0001.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0002.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0003.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0004.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0005.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0006.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0007.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0008.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0009.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0010.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0011.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0012.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0013.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0014.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0015.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0016.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0017.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0018.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0019.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0020.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0021.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0022.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0023.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0024.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0025.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0026.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0027.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0028.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0029.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    },
+    {
+      "file": "guide_20261017T112433Z_ee56166d_0030.jpg",
+      "expected_pills": 0,
+      "missed_pills": 0,
+      "detections": []
+    }
+  ],
+  "true_positives": 0,
+  "missed_pills": 0,
+  "false_positives": 0
+}

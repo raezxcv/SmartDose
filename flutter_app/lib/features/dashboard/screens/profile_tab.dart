@@ -15,13 +15,20 @@ import 'camera_feed_screen.dart';
 import 'meds_tab.dart';
 import '../../pairing/screens/emergency_contacts_screen.dart';
 import '../../pairing/screens/linked_account_screen.dart';
+import '../../pairing/screens/pair_caregiver_screen.dart';
 import '../../../shared/widgets/smartdose_loading.dart';
+import '../../../services/patient_scope.dart';
+import '../../../services/initial_data_stream.dart';
+import '../widgets/standby_control.dart';
 
 class PatientProfileTab extends ConsumerStatefulWidget {
   final VoidCallback onSignOut;
   final String fallbackName;
   final String? patientUid;
   final VoidCallback? onNavigateToInventory;
+  final FirebaseFirestore? firestore;
+  final FirebaseAuth? auth;
+  final Duration loadTimeout;
 
   const PatientProfileTab({
     super.key,
@@ -29,6 +36,9 @@ class PatientProfileTab extends ConsumerStatefulWidget {
     required this.fallbackName,
     this.patientUid,
     this.onNavigateToInventory,
+    this.firestore,
+    this.auth,
+    this.loadTimeout = const Duration(seconds: 12),
   });
 
   @override
@@ -39,25 +49,47 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
   bool _pushNotificationsEnabled = true;
   bool _smsToCaregiverEnabled = true;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userProfileStream;
+  final Map<String, bool> _pendingPreferences = {};
+  FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
 
-  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+  String? get _uid => _auth.currentUser?.uid;
 
   @override
   void initState() {
     super.initState();
     final uid = _uid;
     if (uid != null) {
-      _userProfileStream =
-          FirebaseFirestore.instance.collection('users').doc(uid).snapshots();
+      _userProfileStream = withInitialDataDeadline(
+          _db.collection('users').doc(uid).snapshots(),
+          timeout: widget.loadTimeout);
     }
   }
 
   Future<void> _updatePreferences(String key, bool val) async {
     final uid = _uid;
-    if (uid == null) return;
-    await FirebaseFirestore.instance.collection('users').doc(uid).update({
-      'preferences.$key': val,
-    });
+    if (uid == null || _pendingPreferences.containsKey(key)) return;
+    final previousDark = ref.read(themeModeProvider) == ThemeMode.dark;
+    setState(() => _pendingPreferences[key] = val);
+    if (key == 'darkMode') {
+      ref.read(themeModeProvider.notifier).syncFromFirestore(val);
+    }
+    try {
+      await _db.collection('users').doc(uid).update({
+        'preferences.$key': val,
+      }).timeout(widget.loadTimeout);
+    } catch (_) {
+      if (mounted && _uid == uid) {
+        if (key == 'darkMode') {
+          ref.read(themeModeProvider.notifier).syncFromFirestore(previousDark);
+        }
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Could not save this preference. Check your connection and try again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _pendingPreferences.remove(key));
+    }
   }
 
   static String _getInitials(String name) {
@@ -94,7 +126,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
     final photoUrlCtrl = TextEditingController(
       text: data?['photoUrl'] ??
           data?['profilePhotoUrl'] ??
-          FirebaseAuth.instance.currentUser?.photoURL ??
+          _auth.currentUser?.photoURL ??
           '',
     );
     int selectedGradientIdx = (data?['avatarGradientIndex'] as int? ?? 0)
@@ -403,10 +435,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                                 final newPhoto = photoUrlCtrl.text.trim();
                                 try {
                                   if (uid != null) {
-                                    await FirebaseFirestore.instance
-                                        .collection('users')
-                                        .doc(uid)
-                                        .set({
+                                    await _db.collection('users').doc(uid).set({
                                       'name': nameCtrl.text.trim(),
                                       'phone': phoneCtrl.text.trim(),
                                       'dob': dobCtrl.text.trim(),
@@ -415,13 +444,14 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                                       'profilePhotoUrl': newPhoto,
                                       'avatarGradientIndex':
                                           selectedGradientIdx,
-                                    }, SetOptions(merge: true));
+                                    }, SetOptions(merge: true)).timeout(
+                                        widget.loadTimeout);
                                     try {
-                                      await FirebaseAuth.instance.currentUser
+                                      await _auth.currentUser
                                           ?.updatePhotoURL(newPhoto);
                                     } catch (_) {}
                                   }
-                                  if (mounted) {
+                                  if (mounted && ctx.mounted) {
                                     Navigator.pop(ctx);
                                     messenger.showSnackBar(
                                       const SnackBar(
@@ -639,8 +669,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                   imageQuality: 80,
                 );
                 if (picked != null) {
-                  final uid =
-                      FirebaseAuth.instance.currentUser?.uid ?? _uid ?? 'user';
+                  final uid = _auth.currentUser?.uid ?? _uid ?? 'user';
                   try {
                     final ref = FirebaseStorage.instance
                         .ref()
@@ -695,8 +724,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                   imageQuality: 80,
                 );
                 if (picked != null) {
-                  final uid =
-                      FirebaseAuth.instance.currentUser?.uid ?? _uid ?? 'user';
+                  final uid = _auth.currentUser?.uid ?? _uid ?? 'user';
                   try {
                     final ref = FirebaseStorage.instance
                         .ref()
@@ -767,7 +795,41 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _userProfileStream,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+              child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text(
+                        'Could not load your profile. Check your connection and try again.',
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                        onPressed: () => setState(() {
+                              final uid = _uid;
+                              _userProfileStream = uid == null
+                                  ? null
+                                  : withInitialDataDeadline(
+                                      _db
+                                          .collection('users')
+                                          .doc(uid)
+                                          .snapshots(),
+                                      timeout: widget.loadTimeout);
+                            }),
+                        child: const Text('Retry'))
+                  ])));
+        }
+        if (!snapshot.hasData &&
+            snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: SmartDoseLoading(size: 80));
+        }
         final userData = snapshot.data?.data();
+        final effectivePatientUid = patientUidForAccount(
+          isCaregiver: userData?['role'] == 'caregiver',
+          currentUid: _uid,
+          linkedPatientUid: userData?['linkedPatientUid'] as String?,
+          selectedPatientUid: widget.patientUid,
+        );
         final name = userData?['name'] ?? widget.fallbackName;
         final phone = (userData?['phone'] as String? ?? '').isNotEmpty
             ? userData!['phone']
@@ -775,9 +837,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
         final rawDob = (userData?['dob'] ?? userData?['dateOfBirth'] ?? '')
             .toString()
             .trim();
-        final email = userData?['email'] ??
-            FirebaseAuth.instance.currentUser?.email ??
-            '';
+        final email = userData?['email'] ?? _auth.currentUser?.email ?? '';
 
         final initials = _getInitials(name);
         final avatarGradIdx = (userData?['avatarGradientIndex'] as int? ?? 0)
@@ -785,14 +845,23 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
         final userAvatarGradient = _avatarGradients[avatarGradIdx];
 
         final prefs = userData?['preferences'] as Map<String, dynamic>?;
+        _pushNotificationsEnabled = _pendingPreferences['pushNotifications'] ??
+            prefs?['pushNotifications'] ??
+            true;
+        _smsToCaregiverEnabled = _pendingPreferences['smsToCaregiver'] ??
+            prefs?['smsToCaregiver'] ??
+            true;
         if (prefs != null) {
-          _pushNotificationsEnabled = prefs['pushNotifications'] ?? true;
-          _smsToCaregiverEnabled = prefs['smsToCaregiver'] ?? true;
           if (prefs.containsKey('darkMode')) {
-            final fsDark = prefs['darkMode'] as bool;
+            final fsDark =
+                _pendingPreferences['darkMode'] ?? prefs['darkMode'] as bool;
             if (fsDark != isDarkMode) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                ref.read(themeModeProvider.notifier).syncFromFirestore(fsDark);
+                if (mounted) {
+                  ref
+                      .read(themeModeProvider.notifier)
+                      .syncFromFirestore(fsDark);
+                }
               });
             }
           }
@@ -894,8 +963,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                           child: _buildAvatarImage(
                             (userData?['photoUrl'] ??
                                     userData?['profilePhotoUrl'] ??
-                                    FirebaseAuth
-                                        .instance.currentUser?.photoURL ??
+                                    _auth.currentUser?.photoURL ??
                                     '')
                                 .toString(),
                             initials,
@@ -927,15 +995,20 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                           ),
                           const SizedBox(height: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 3),
                             decoration: BoxDecoration(
                               color: (userData?['role'] == 'caregiver')
-                                  ? const Color(0xFF3B82F6).withValues(alpha: 0.12)
-                                  : const Color(0xFF00A36C).withValues(alpha: 0.12),
+                                  ? const Color(0xFF3B82F6)
+                                      .withValues(alpha: 0.12)
+                                  : const Color(0xFF00A36C)
+                                      .withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              (userData?['role'] == 'caregiver') ? 'Caregiver / Family' : 'Patient',
+                              (userData?['role'] == 'caregiver')
+                                  ? 'Caregiver / Family'
+                                  : 'Patient',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
@@ -1039,7 +1112,6 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       subtitle: 'Dose reminders & alerts',
                       value: _pushNotificationsEnabled,
                       onChanged: (val) {
-                        setState(() => _pushNotificationsEnabled = val);
                         _updatePreferences('pushNotifications', val);
                       },
                       showDivider: true,
@@ -1050,7 +1122,6 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       subtitle: 'Notify emergency contacts via SIM800L',
                       value: _smsToCaregiverEnabled,
                       onChanged: (val) {
-                        setState(() => _smsToCaregiverEnabled = val);
                         _updatePreferences('smsToCaregiver', val);
                       },
                       showDivider: true,
@@ -1061,7 +1132,6 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       subtitle: 'Easier on the eyes at night',
                       value: isDarkMode,
                       onChanged: (val) {
-                        ref.read(themeModeProvider.notifier).toggleTheme(val);
                         _updatePreferences('darkMode', val);
                       },
                       showDivider: false,
@@ -1100,32 +1170,34 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       subtitle: 'Phone numbers for SIM800L SMS alerts',
                       showDivider: true,
                       onTap: () {
-                        final effectiveUid = (userData?['role'] == 'caregiver')
-                            ? (userData?['linkedPatientUid'] as String? ?? widget.patientUid)
-                            : (widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid);
                         Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => EmergencyContactsScreen(
                               isCaregiver: userData?['role'] == 'caregiver',
-                              patientUid: effectiveUid,
+                              patientUid: effectivePatientUid,
                             ),
                           ),
                         );
                       },
                     ),
                     _buildNavTile(
-                      icon: LucideIcons.link2,
-                      title: 'Linked Account',
+                      icon: userData?['role'] == 'caregiver'
+                          ? LucideIcons.link2
+                          : LucideIcons.qrCode,
+                      title: userData?['role'] == 'caregiver'
+                          ? 'Linked Account'
+                          : 'My Pairing QR',
                       subtitle: (userData?['role'] == 'caregiver')
                           ? 'Manage your linked patient'
-                          : 'Manage your linked caregiver',
+                          : 'Show your QR or manage your caregiver',
                       showDivider: false,
                       onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => LinkedAccountScreen(
-                                  isCaregiver: userData?['role'] == 'caregiver'))),
+                              builder: (_) => userData?['role'] == 'caregiver'
+                                  ? const LinkedAccountScreen(isCaregiver: true)
+                                  : const PairCaregiverScreen())),
                     ),
                   ],
                 ),
@@ -1160,20 +1232,51 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                       title: 'Device Connected',
                       subtitle: 'Status, firmware & controls',
                       showDivider: true,
-                      onTap: () => Navigator.push(
+                      onTap: () {
+                        if (effectivePatientUid == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Pair with your patient first to manage their dispenser.')),
+                          );
+                          return;
+                        }
+                        Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => const DeviceConnectedScreen())),
+                            builder: (_) => DeviceConnectedScreen(
+                                patientUid: effectivePatientUid),
+                          ),
+                        );
+                      },
                     ),
                     _buildNavTile(
                       icon: LucideIcons.scanEye,
                       title: 'Live Camera Feed',
                       subtitle: 'Visual check of pill tray',
                       showDivider: true,
-                      onTap: () => Navigator.push(
+                      onTap: () {
+                        if (effectivePatientUid == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Pair with your patient first to view their dispenser camera.')),
+                          );
+                          return;
+                        }
+                        Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => const CameraFeedScreen())),
+                            builder: (_) => CameraFeedScreen(
+                                patientUid: effectivePatientUid),
+                          ),
+                        );
+                      },
+                    ),
+                    StandbyControl(
+                      key: ValueKey(effectivePatientUid),
+                      patientUid: effectivePatientUid,
+                      firestore: _db,
                     ),
                     _buildNavTile(
                       icon: Icons.inventory_2_outlined,
@@ -1184,15 +1287,12 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                         if (widget.onNavigateToInventory != null) {
                           widget.onNavigateToInventory!();
                         } else {
-                          final effectiveUid = (userData?['role'] == 'caregiver')
-                              ? (userData?['linkedPatientUid'] as String? ?? widget.patientUid)
-                              : (widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid);
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => PatientMedsTab(
                                 isCaregiver: userData?['role'] == 'caregiver',
-                                patientUid: effectiveUid,
+                                patientUid: effectivePatientUid,
                                 initialSection: 'inventory',
                                 isStandalone: true,
                               ),
@@ -1276,7 +1376,6 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
       },
     );
   }
-
 
   void _confirmSignOut(BuildContext context) {
     final theme = Theme.of(context);
@@ -1523,7 +1622,7 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
   }
 
   void _showChangePasswordDialog() {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     final emailCtrl = TextEditingController(text: user?.email ?? '');
     bool isSending = false;
 
@@ -1684,8 +1783,8 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                                   if (text.contains('@')) {
                                     setSheetState(() => isSending = true);
                                     try {
-                                      await FirebaseAuth.instance
-                                          .sendPasswordResetEmail(email: text);
+                                      await _auth.sendPasswordResetEmail(
+                                          email: text);
                                       if (ctx.mounted) Navigator.pop(ctx);
                                       if (mounted) {
                                         ScaffoldMessenger.of(context)

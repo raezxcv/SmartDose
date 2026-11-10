@@ -1,7 +1,7 @@
 # 03. Use Case Diagram — SmartDose
 
 ## Description
-This Use Case Diagram illustrates the system boundaries, primary actors (**Patient**, **Caregiver**, **System Administrator**, and **Hardware Unit**), and key system interactions within SmartDose.
+This Use Case Diagram illustrates the system boundaries, primary actors (**Patient**, **Caregiver**, and **Hardware Unit**), and key system interactions within SmartDose.
 
 ---
 
@@ -12,7 +12,6 @@ graph LR
     subgraph Actors ["PRIMARY ACTORS"]
         PATIENT["👤 Patient"]
         CAREGIVER["👩‍⚕️ Caregiver / Family"]
-        ADMIN["👨‍💼 System Admin"]
         HARDWARE["🤖 SmartDose Hardware Unit"]
     end
 
@@ -33,10 +32,10 @@ graph LR
         UC9["UC-9: Configure Emergency Contacts & SMS List"]
         UC10["UC-10: Monitor Patient Adherence History"]
 
-        %% Admin Use Cases
-        UC11["UC-11: User Account & Role Management"]
-        UC12["UC-12: Device Pairing & Token Generation"]
-        UC13["UC-13: System Analytics & Diagnostics Monitoring"]
+        %% Shared Account & Pairing Use Cases
+        UC11["UC-11: Manage Personal Account Profile"]
+        UC12["UC-12: Generate Pairing Code & Approve Caregiver"]
+        UC13["UC-13: Monitor Linked Patient Device Status"]
 
         %% Hardware Use Cases
         UC14["UC-14: Hardware RTC Time Synchronization"]
@@ -61,10 +60,12 @@ graph LR
     CAREGIVER --> UC10
     CAREGIVER --> UC3
 
-    %% Admin Connections
-    ADMIN --> UC11
-    ADMIN --> UC12
-    ADMIN --> UC13
+    %% Shared Account & Patient-Approved Pairing
+    PATIENT --> UC11
+    PATIENT --> UC12
+    CAREGIVER --> UC11
+    CAREGIVER --> UC12
+    CAREGIVER --> UC13
 
     %% Hardware Connections
     HARDWARE --> UC14

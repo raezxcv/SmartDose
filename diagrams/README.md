@@ -20,10 +20,10 @@ This directory contains complete, production-grade Mermaid diagrams for the **Sm
 
 | File Name | Diagram Type | Description |
 |---|---|---|
-| `smartdose_all_diagrams.md` | **All Diagrams (Master File)** | Single file containing all 8 diagrams for easy copy-pasting |
-| `01_system_architecture.md` | **System Architecture** | Hardware (ESP32, RPi, Sensors), Cloud (Firebase), App (Flutter) & Web Console |
+| `smartdose_all_diagrams.md` | **All Diagrams (Master File)** | Single file containing all 9 diagrams for easy copy-pasting |
+| `01_system_architecture.md` | **System Architecture** | Hardware (ESP32, RPi, Sensors), Cloud (Firebase), Patient & Caregiver App (Flutter) |
 | `02_dispensing_flowchart.md` | **Dispensing Flowchart** | Detailed execution logic from RTC trigger to IR sensor check and GSM fallback |
-| `03_use_case_diagram.md` | **Use Case Diagram** | Interactions between Patient, Caregiver, Admin, Hardware, and System |
+| `03_use_case_diagram.md` | **Use Case Diagram** | Interactions between Patient, Caregiver, Hardware, and System |
 | `04_entity_relationship_diagram.md` | **Entity Relationship (ERD)** | Firestore Database Schema (`users`, `devices`, `schedules`, `logs`, `compartments`, `sms_queue`) |
 | `05_level0_dfd_context.md` | **Level 0 DFD (Context)** | High-level data flows between external entities and SmartDose system |
 | `06_level1_dfd.md` | **Level 1 DFD** | Sub-processes breakdown (Auth, Schedule, Dispense, Verification, Alerting, Video) |
@@ -40,4 +40,3 @@ This directory contains complete, production-grade Mermaid diagrams for the **Sm
 - **Cellular Backup:** SIM800L GSM Module (AT commands for emergency SMS dispatch)
 - **Cloud Backend:** Firebase (Auth, Firestore `smart-pill-dispenser-baa02`, Cloud Storage, FCM)
 - **Mobile Client:** Flutter (Android-first, Riverpod, Firebase)
-- **Admin Client:** React + Vite

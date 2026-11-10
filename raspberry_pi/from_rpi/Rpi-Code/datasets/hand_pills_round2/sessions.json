@@ -1,0 +1,68 @@
+{
+  "class_names": {
+    "0": "pill"
+  },
+  "note": "Collection reviewed and used for guide-focused training. Full frames and their crops share captures and must not cross splits. A fresh camera test is pending.",
+  "sessions": [
+    {
+      "session": "20261017T110540Z_1c04f38b",
+      "capture_path": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b",
+      "accepted": 26,
+      "excluded": 4,
+      "review": "/home/admin/smartpill/camera/captures/pill/20261017T110540Z_1c04f38b/review.json",
+      "positive": 26,
+      "negative": 0
+    },
+    {
+      "session": "20261017T111030Z_bfba4381",
+      "capture_path": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381",
+      "accepted": 20,
+      "positive": 19,
+      "negative": 1,
+      "excluded": 10,
+      "review": "/home/admin/smartpill/camera/captures/pill/20261017T111030Z_bfba4381/review.json"
+    },
+    {
+      "session": "20261017T111511Z_b157874e",
+      "capture_path": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e",
+      "accepted": 25,
+      "positive": 25,
+      "negative": 0,
+      "excluded": 5,
+      "review": "/home/admin/smartpill/camera/captures/pill/20261017T111511Z_b157874e/review.json"
+    },
+    {
+      "session": "20261017T111906Z_d9a63366",
+      "capture_path": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366",
+      "accepted": 20,
+      "positive": 19,
+      "negative": 1,
+      "excluded": 10,
+      "quality_note": "Many kept images are soft; last three are sharper.",
+      "review": "/home/admin/smartpill/camera/captures/pill/20261017T111906Z_d9a63366/review.json"
+    },
+    {
+      "session": "20261017T112433Z_ee56166d",
+      "capture_path": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d",
+      "accepted": 30,
+      "positive": 0,
+      "negative": 30,
+      "excluded": 0,
+      "review": "/home/admin/smartpill/camera/captures/empty_scene/20261017T112433Z_ee56166d/review.json"
+    }
+  ],
+  "collection_complete": true,
+  "counts": {
+    "accepted": 121,
+    "positive": 89,
+    "negative": 32,
+    "excluded": 29
+  },
+  "training_status": "completed",
+  "training_run": "runs/detect/hand_pills_round2_v1",
+  "candidate_model": "pill_detector_hand_round2.pt",
+  "fresh_camera_test_pending": false,
+  "fresh_test_stage": "Passed five held-pill and five empty-hand photos; model active and verified.",
+  "active_model": "pill_detector.pt",
+  "active_settings": "pill_detector.json"
+}

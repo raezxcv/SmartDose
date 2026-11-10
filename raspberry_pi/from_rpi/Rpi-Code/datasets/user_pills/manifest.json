@@ -1,0 +1,337 @@
+{
+  "source": "/home/admin/smartpill/camera/captures/pill/20261017T082918Z_47365a58",
+  "class_names": {
+    "0": "pill"
+  },
+  "split_note": "Training uses earlier frames; validation uses frames 91-100 plus negative 51. Frames 85-90 and near duplicate negatives 1/52 are reserved to reduce overlap. Test images are from earlier separate capture sessions. All photos use the same person/pill/room; this is a prototype evaluation, not independent accuracy evidence.",
+  "splits": {
+    "train": [
+      {
+        "file": "0002.jpg",
+        "status": "negative"
+      },
+      {
+        "file": "0003.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0004.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0005.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0006.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0007.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0008.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0009.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0011.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0012.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0013.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0014.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0015.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0016.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0017.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0018.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0019.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0020.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0021.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0022.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0023.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0024.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0025.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0026.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0027.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0028.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0030.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0031.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0032.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0033.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0034.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0035.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0036.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0038.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0039.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0040.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0041.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0042.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0043.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0044.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0045.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0047.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0049.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0050.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0054.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0056.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0058.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0059.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0060.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0062.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0063.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0064.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0065.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0066.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0068.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0069.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0070.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0071.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0073.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0074.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0076.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0079.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0080.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0081.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0082.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0083.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0084.jpg",
+        "status": "positive"
+      }
+    ],
+    "val": [
+      {
+        "file": "0051.jpg",
+        "status": "negative"
+      },
+      {
+        "file": "0091.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0092.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0093.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0094.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0095.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0096.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0097.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0098.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0099.jpg",
+        "status": "positive"
+      },
+      {
+        "file": "0100.jpg",
+        "status": "positive"
+      }
+    ],
+    "test": [
+      {
+        "file": "20261017T082734Z_31d3f302.jpg",
+        "status": "positive",
+        "note": "Clear separate-session photo"
+      },
+      {
+        "file": "20261017T082840Z_8377bf67.jpg",
+        "status": "positive",
+        "note": "Second session is slightly blurred"
+      }
+    ]
+  }
+}

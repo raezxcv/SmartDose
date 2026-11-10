@@ -1,0 +1,10 @@
+#pragma once
+// Copy to SmartDoseDeviceConfig.h and fill in locally; never commit it.
+#define SMARTDOSE_WIFI_SSID "YOUR_WIFI_NAME"
+#define SMARTDOSE_WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+#define SMARTDOSE_DEVICE_ID "YOUR_DEVICE_ID"
+#define SMARTDOSE_PROJECT_ID "YOUR_FIREBASE_PROJECT_ID"
+#define SMARTDOSE_RTDB_URL "https://your-database.example.invalid"
+#define SMARTDOSE_FIREBASE_API_KEY "YOUR_FIREBASE_WEB_API_KEY"
+#define SMARTDOSE_DEVICE_EMAIL "device@example.invalid"
+#define SMARTDOSE_DEVICE_PASSWORD "YOUR_DEVICE_PASSWORD"

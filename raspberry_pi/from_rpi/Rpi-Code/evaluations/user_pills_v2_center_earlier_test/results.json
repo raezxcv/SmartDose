@@ -1,0 +1,25 @@
+{
+  "model": "/home/admin/smartpill/camera/runs/detect/user_pills_corrective_v2/weights/best.pt",
+  "training_epoch": null,
+  "image_size": 384,
+  "confidence_threshold": 0.6,
+  "nms_iou": 0.45,
+  "iou_threshold": 0.5,
+  "images": [
+    {
+      "file": "20261017T082734Z_31d3f302.jpg",
+      "expected_pills": 1,
+      "missed_pills": 1,
+      "detections": []
+    },
+    {
+      "file": "20261017T082840Z_8377bf67.jpg",
+      "expected_pills": 1,
+      "missed_pills": 1,
+      "detections": []
+    }
+  ],
+  "true_positives": 0,
+  "missed_pills": 2,
+  "false_positives": 0
+}

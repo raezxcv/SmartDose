@@ -6,6 +6,9 @@
   "database": {
     "rules": "database.rules.json"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "functions": [
     {
       "source": "functions",
@@ -18,32 +21,11 @@
         "*.local"
       ],
       "predeploy": [
-        "npm --prefix \"$RESOURCE_DIR\" run lint",
-        "npm --prefix \"$RESOURCE_DIR\" run build"
+        "node \"$RESOURCE_DIR/node_modules/eslint/bin/eslint.js\" --ext .js,.ts \"$RESOURCE_DIR/src\"",
+        "node \"$RESOURCE_DIR/node_modules/typescript/bin/tsc\" --project \"$RESOURCE_DIR\""
       ]
     }
   ],
-  "hosting": {
-    "public": "../admin_webapp",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
-    "headers": [
-      {
-        "source": "**",
-        "headers": [
-          { "key": "X-Frame-Options",        "value": "DENY" },
-          { "key": "X-Content-Type-Options",  "value": "nosniff" },
-          { "key": "Referrer-Policy",          "value": "strict-origin-when-cross-origin" }
-        ]
-      }
-    ],
-    "rewrites": [
-      { "source": "/admin", "destination": "/index.html" }
-    ]
-  },
   "emulators": {
     "auth": {
       "port": 9099
@@ -53,9 +35,6 @@
     },
     "firestore": {
       "port": 8080
-    },
-    "hosting": {
-      "port": 5000
     },
     "ui": {
       "enabled": true,

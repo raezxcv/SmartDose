@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 
 /// SplashScreen — App loader screen with lighter, vibrant green gradient background.
@@ -97,9 +96,10 @@ class _SplashScreenState extends State<SplashScreen>
                   const SizedBox(height: 6),
 
                   // App Title
-                  Text(
+                  const Text(
                     'SmartDose',
-                    style: GoogleFonts.plusJakartaSans(
+                    style: TextStyle(
+                      fontFamily: 'PlusJakartaSans',
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
@@ -112,7 +112,8 @@ class _SplashScreenState extends State<SplashScreen>
                   // Tagline / Subtitle
                   Text(
                     'Your Smart Medication Companion',
-                    style: GoogleFonts.plusJakartaSans(
+                    style: TextStyle(
+                      fontFamily: 'PlusJakartaSans',
                       fontSize: 14,
                       color: Colors.white.withValues(alpha: 0.9),
                       fontWeight: FontWeight.w600,

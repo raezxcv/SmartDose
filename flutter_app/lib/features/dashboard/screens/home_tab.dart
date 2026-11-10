@@ -1,16 +1,20 @@
+import 'package:smartdose/services/dose_outcome.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
-import 'package:http/http.dart' as http;
+import 'package:smartdose/services/hardware_service.dart';
+import 'package:smartdose/services/emergency_follow_up_service.dart';
+import 'package:smartdose/shared/widgets/emergency_compartment_dialog.dart';
 import 'camera_feed_screen.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 import 'package:smartdose/shared/widgets/app_avatar.dart';
 import '../../pairing/screens/emergency_contacts_screen.dart';
 import '../../pairing/screens/pair_caregiver_screen.dart';
+import 'package:smartdose/services/medication_schedule.dart';
+import 'package:smartdose/services/initial_data_stream.dart';
 
 class PatientHomeTab extends StatefulWidget {
   final String displayName;
@@ -23,6 +27,10 @@ class PatientHomeTab extends StatefulWidget {
   final int unreadCount;
   final bool isCaregiver;
   final String? patientUid;
+  final FirebaseFirestore? firestore;
+  final String? Function()? currentUserUid;
+  final Duration loadTimeout;
+  final DateTime Function()? now;
 
   const PatientHomeTab({
     super.key,
@@ -36,6 +44,10 @@ class PatientHomeTab extends StatefulWidget {
     required this.unreadCount,
     this.isCaregiver = false,
     this.patientUid,
+    this.firestore,
+    this.currentUserUid,
+    this.loadTimeout = const Duration(seconds: 12),
+    this.now,
   });
 
   @override
@@ -48,13 +60,29 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
   bool _dispatchingEmergency = false;
   StreamSubscription? _deviceSub;
   String? _deviceId;
+  Object? _deviceLoadError;
+  bool _deviceLoading = true;
+  int _scopeGeneration = 0;
 
   Stream<QuerySnapshot<Map<String, dynamic>>>? _schedulesStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _todayLogsStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _compartmentsStream;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userDocStream;
 
-  String? get _uid => widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid;
+  FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+  String? get _uid {
+    final selected = widget.patientUid?.trim();
+    if (selected != null && selected.isNotEmpty) return selected;
+    if (widget.isCaregiver) return null;
+    return widget.currentUserUid != null
+        ? widget.currentUserUid!()
+        : FirebaseAuth.instance.currentUser?.uid;
+  }
+
+  String? get _authPhotoUrl => widget.currentUserUid != null
+      ? null
+      : FirebaseAuth.instance.currentUser?.photoURL;
 
   @override
   void initState() {
@@ -75,28 +103,77 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
 
   @override
   void dispose() {
+    _scopeGeneration++;
     _countdownTimer?.cancel();
     _deviceSub?.cancel();
     super.dispose();
   }
 
   Future<void> _initDeviceStream() async {
+    final generation = ++_scopeGeneration;
     final uid = _uid;
+    await _deviceSub?.cancel();
+    if (!mounted || generation != _scopeGeneration || _uid != uid) return;
+    _deviceId = null;
+    _deviceLoadError = null;
+    _deviceLoading = uid != null;
     if (uid == null) return;
-    try {
-      final userDoc =
-          await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      final deviceId = userDoc.data()?['deviceId'] as String?;
-      if (deviceId == null || !mounted) return;
-      setState(() => _deviceId = deviceId);
-      _deviceSub = FirebaseFirestore.instance
-          .collection('devices')
-          .doc(deviceId)
-          .snapshots()
-          .listen((snap) {
-        if (mounted) setState(() {});
+    _deviceSub = withInitialDataDeadline(
+            _db.collection('users').doc(uid).snapshots(),
+            timeout: widget.loadTimeout)
+        .listen((snapshot) {
+      if (!mounted || _uid != uid || generation != _scopeGeneration) return;
+      final rawDeviceId = snapshot.data()?['deviceId'] as String?;
+      final deviceId =
+          rawDeviceId?.trim().isNotEmpty == true ? rawDeviceId!.trim() : null;
+      setState(() {
+        _deviceLoading = false;
+        _deviceLoadError = null;
+        if (_deviceId != deviceId || _schedulesStream == null) {
+          _deviceId = deviceId;
+          _nextMed = null;
+          _schedulesStream = deviceId == null
+              ? null
+              : withInitialDataDeadline(
+                  _db
+                      .collection('schedules')
+                      .where('patientUid', isEqualTo: uid)
+                      .where('deviceId', isEqualTo: deviceId)
+                      .snapshots(),
+                  timeout: widget.loadTimeout);
+          _todayLogsStream = deviceId == null
+              ? null
+              : withInitialDataDeadline(
+                  _db
+                      .collection('dispensingLogs')
+                      .where('patientUid', isEqualTo: uid)
+                      .where('deviceId', isEqualTo: deviceId)
+                      .snapshots(),
+                  timeout: widget.loadTimeout);
+          _compartmentsStream = deviceId == null
+              ? null
+              : withInitialDataDeadline(
+                  _db
+                      .collection('compartments')
+                      .where('patientUid', isEqualTo: uid)
+                      .where('deviceId', isEqualTo: deviceId)
+                      .snapshots(),
+                  timeout: widget.loadTimeout);
+        }
       });
-    } catch (_) {}
+    }, onError: (Object error) {
+      if (mounted && generation == _scopeGeneration && _uid == uid) {
+        setState(() {
+          _deviceId = null;
+          _deviceLoading = false;
+          _deviceLoadError = error;
+          _schedulesStream = null;
+          _todayLogsStream = null;
+          _compartmentsStream = null;
+          _nextMed = null;
+        });
+      }
+    });
   }
 
   void _startCountdown() {
@@ -107,25 +184,20 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
 
   void _initStreams() {
     final uid = _uid;
+    _deviceLoading = uid != null;
+    _nextMed = null;
+    _schedulesStream = null;
+    _todayLogsStream = null;
+    _compartmentsStream = null;
+    _userDocStream = null;
     if (uid == null) return;
-    _schedulesStream = FirebaseFirestore.instance
-        .collection('schedules')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-    _todayLogsStream = FirebaseFirestore.instance
-        .collection('dispensingLogs')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-    _compartmentsStream = FirebaseFirestore.instance
-        .collection('compartments')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-    _userDocStream =
-        FirebaseFirestore.instance.collection('users').doc(uid).snapshots();
+    _userDocStream = withInitialDataDeadline(
+        _db.collection('users').doc(uid).snapshots(),
+        timeout: widget.loadTimeout);
   }
 
   String get _greeting {
-    final hour = DateTime.now().hour;
+    final hour = _now.hour;
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
@@ -145,186 +217,83 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
     final uid = _uid;
     if (uid == null) return;
     if (_dispatchingEmergency) return;
+    final patientName = widget.displayName;
+    final initiatedBy = widget.isCaregiver ? 'caregiver' : 'patient';
 
-    final theme = Theme.of(context);
-    final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
-    final primaryTextColor = theme.colorScheme.onSurface;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: cardBgColor,
-        contentPadding: const EdgeInsets.all(24),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.emergency_rounded, color: Color(0xFFEF4444), size: 28),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Emergency Dispense',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: primaryTextColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Are you sure you want to trigger an immediate emergency dispense? This will dispense the emergency dose and notify your contacts and caregivers.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: primaryTextColor.withValues(alpha: 0.65),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                    ),
-                    child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                    ),
-                    child: const Text('Dispense', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    setState(() => _dispatchingEmergency = true);
-    try {
-      if (_deviceId != null) {
-        try {
-          await FirebaseFirestore.instance
-              .collection('devices')
-              .doc(_deviceId)
-              .update({
-            'status': 'dispensing',
-            'emergencyDispense': true,
-            'emergencyRequestedAt': FieldValue.serverTimestamp(),
-            'emergencyRequestedBy': uid,
-          });
-        } catch (e) {
-          debugPrint('Device status update warning: $e');
-        }
-      }
-
-      // Realtime Database trigger — signals ESP32 to execute emergency dispense
-      try {
-        final url = Uri.parse(
-            'https://smart-pill-dispenser-baa02-default-rtdb.firebaseio.com/hardware/emergency_trigger.json');
-        final resp = await http.put(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: 'true',  // raw JSON boolean — ESP32 reads doc.as<bool>()
-        ).timeout(const Duration(seconds: 8));
-        debugPrint('[Emergency] RTDB PUT status: ${resp.statusCode}');
-        if (resp.statusCode < 200 || resp.statusCode >= 300) {
-          debugPrint('[Emergency] RTDB PUT body: ${resp.body}');
-        }
-      } catch (e) {
-        debugPrint('[Emergency] RTDB trigger warning: $e');
-      }
-
-      // Queue SMS alerts to all contacts for SIM800L module
-      await _dispatchSmsAlertsToContacts(
-        message:
-            'EMERGENCY ALERT: Immediate emergency dispense triggered for ${widget.displayName}. — SmartDose SIM800L',
-        triggeredBy: 'emergency',
+    final deviceId = _deviceId;
+    if (deviceId == null || deviceId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Connect the patient?s SmartDose dispenser first.')),
       );
-
-      // Add emergency request record
-      await FirebaseFirestore.instance.collection('emergencyRequests').add({
-        'patientId': uid,
-        'patientUid': uid,
-        'initiatedBy': 'patient',
-        'status': 'dispensed',
-        'requestedAt': FieldValue.serverTimestamp(),
-      });
-
-      // Add to dispensing logs for history
-      await FirebaseFirestore.instance.collection('dispensingLogs').add({
-        'patientUid': uid,
-        'patientId': uid,
-        'deviceId': _deviceId ?? '',
-        'medicationName': 'Emergency Dose',
-        'type': 'emergency',
-        'status': 'dispensed',
-        'timestamp': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      // Add notification item
-      try {
-        await FirebaseFirestore.instance
-            .collection('notifications')
-            .doc(uid)
-            .collection('items')
-            .add({
-          'title': 'Emergency dose dispensed',
-          'body': 'Emergency dispensing cycle executed. Contacts have been notified via SMS.',
-          'type': 'emergency',
-          'isRead': false,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-      } catch (e) {
-        debugPrint('Notification add warning: $e');
-      }
-
-      // Reset device state back to ready
-      if (_deviceId != null) {
-        try {
-          await FirebaseFirestore.instance
-              .collection('devices')
-              .doc(_deviceId)
-              .update({
-            'status': 'ready',
-            'emergencyDispense': false,
-          });
-        } catch (_) {}
-      }
-
-      if (mounted) {
+      return;
+    }
+    final selection = await showEmergencyCompartmentDialog(context,
+        firestore: _db,
+        patientUid: uid,
+        deviceId: deviceId,
+        timeout: widget.loadTimeout);
+    if (selection == null ||
+        !mounted ||
+        _dispatchingEmergency ||
+        _uid != uid ||
+        _deviceId != deviceId) {
+      return;
+    }
+    setState(() => _dispatchingEmergency = true);
+    String? requestId;
+    final followUp = EmergencyFollowUpService(
+      firestore: _db,
+      timeout: widget.loadTimeout,
+      onError: (_) {
+        if (mounted && _uid == uid && _deviceId == deviceId) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Some dispenser history or alert updates could not be saved. Check your connection.'),
+          ));
+        }
+      },
+    );
+    try {
+      await verifyEmergencyCompartment(
+          firestore: _db,
+          patientUid: uid,
+          deviceId: deviceId,
+          selection: selection,
+          timeout: widget.loadTimeout);
+      if (!mounted || _uid != uid || _deviceId != deviceId) return;
+      final result = await HardwareService.instance.sendCommand(
+        deviceId: deviceId,
+        expectedPatientUid: uid,
+        type: 'emergency',
+        slot: selection.slot,
+        quantity: 1,
+        beforeSend: (commandId) async {
+          requestId = commandId;
+          await _db.collection('emergencyRequests').doc(commandId).set({
+            'commandId': commandId,
+            'patientId': uid,
+            'patientUid': uid,
+            'deviceId': deviceId,
+            'slot': selection.slot,
+            'medicationName': selection.medicationName,
+            'dosage': selection.dosage,
+            'initiatedBy': initiatedBy,
+            'status': 'requested',
+            'requestedAt': FieldValue.serverTimestamp(),
+          }).timeout(widget.loadTimeout);
+        },
+      );
+      followUp.confirmed(
+        commandId: result.id,
+        patientUid: uid,
+        patientName: patientName,
+        deviceId: deviceId,
+      );
+      if (mounted && _uid == uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Row(
-              children: [
-                Icon(Icons.emergency_rounded, color: Colors.white, size: 18),
-                SizedBox(width: 10),
-                Text('Emergency dispense signal sent and logged!'),
-              ],
-            ),
+            content: const Text('ESP32 confirmed the emergency dose dispense.'),
             backgroundColor: const Color(0xFFDC2626),
             behavior: SnackBarBehavior.floating,
             shape:
@@ -332,11 +301,17 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
           ),
         );
       }
-    } catch (e) {
-      if (mounted) {
+    } catch (error) {
+      if (requestId != null) {
+        final outcomeUnknown =
+            error is HardwareCommandException && error.outcomeUnknown;
+        followUp.recordOutcome(
+            requestId!, outcomeUnknown ? 'unknown' : 'failed');
+      }
+      if (mounted && _uid == uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error triggering emergency dispense: $e'),
+            content: Text('Emergency dispense: $error'),
             backgroundColor: Colors.red.shade700,
           ),
         );
@@ -346,81 +321,65 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
     }
   }
 
-  Future<void> _dispatchSmsAlertsToContacts({
-    required String message,
-    required String triggeredBy,
-  }) async {
-    final uid = _uid;
-    if (uid == null) return;
-    try {
-      final contactsSnap = await FirebaseFirestore.instance
-          .collection('contacts')
-          .where('patientUid', isEqualTo: uid)
-          .get();
-
-      for (final doc in contactsSnap.docs) {
-        final data = doc.data();
-        final phone = data['phone'] as String? ?? '';
-        final name = data['name'] as String? ?? 'Contact';
-        if (phone.isNotEmpty) {
-          await FirebaseFirestore.instance.collection('sms_queue').add({
-            'patientUid': uid,
-            'patientName': widget.displayName,
-            'to': phone,
-            'contactName': name,
-            'message': message,
-            'status': 'pending',
-            'triggeredBy': triggeredBy,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('SMS queue dispatch warning: $e');
-    }
+  Widget _buildDataNotice(String message, {bool loading = false}) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Column(children: [
+        _buildHeader(),
+        const SizedBox(height: 20),
+        Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        if (loading)
+          const SmartDoseLoading(size: 80)
+        else
+          FilledButton(
+              onPressed: () {
+                setState(() {
+                  _deviceLoading = true;
+                  _initStreams();
+                  _initDeviceStream();
+                });
+              },
+              child: const Text('Retry')),
+        const SizedBox(height: 24),
+        _buildQuickActions(0, 0),
+      ]),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_deviceLoading) {
+      return _buildDataNotice('Loading your dispenser...', loading: true);
+    }
+    if (_deviceLoadError != null) {
+      return _buildDataNotice(
+          'Could not load your dispenser. Check your connection and try again.');
+    }
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _schedulesStream,
       builder: (context, schedSnap) {
+        if (schedSnap.hasError) {
+          return _buildDataNotice('Could not load medication schedules.');
+        }
+        if (!schedSnap.hasData &&
+            schedSnap.connectionState == ConnectionState.waiting) {
+          return _buildDataNotice('Loading medication schedules...',
+              loading: true);
+        }
         final allSchedDocs = schedSnap.data?.docs ?? [];
-        final now = DateTime.now();
+        final now = _now;
         final todayStart = DateTime(now.year, now.month, now.day);
         final todayEnd = todayStart.add(const Duration(days: 1));
 
         final schedDocs = allSchedDocs.where((doc) {
           final data = doc.data();
-          if ((data['isActive'] ?? true) != true) return false;
-          final ts = data['scheduledTime'] as Timestamp?;
-          if (ts == null) return false;
-          final schedDate = ts.toDate();
-          final schedDay =
-              DateTime(schedDate.year, schedDate.month, schedDate.day);
-
-          if (todayStart.isBefore(schedDay)) return false;
-
-          final freq =
-              (data['frequency'] as String? ?? 'Daily').trim().toLowerCase();
-          if (freq == 'daily') {
-            return true;
-          } else if (freq == 'weekly') {
-            return todayStart.weekday == schedDay.weekday;
-          } else {
-            return todayStart.year == schedDay.year &&
-                todayStart.month == schedDay.month &&
-                todayStart.day == schedDay.day;
-          }
+          return data['patientUid'] == _uid &&
+              data['deviceId'] == _deviceId &&
+              scheduledDoseForDay(data, todayStart) != null;
         }).toList();
-
-        schedDocs.sort((a, b) {
-          final tsA = a.data()['scheduledTime'] as Timestamp?;
-          final tsB = b.data()['scheduledTime'] as Timestamp?;
-          if (tsA == null || tsB == null) return 0;
-          return tsA.compareTo(tsB);
-        });
-
+        schedDocs.sort((a, b) => scheduledDoseForDay(a.data(), todayStart)!
+            .compareTo(scheduledDoseForDay(b.data(), todayStart)!));
         // Find next upcoming medication whose scheduled time is strictly in the future
         Map<String, dynamic>? upcomingMed;
         for (final doc in schedDocs) {
@@ -441,7 +400,9 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
           }
         }
 
-        if (upcomingMed != null && _nextMed?['id'] != upcomingMed['id']) {
+        if (upcomingMed != null &&
+            (_nextMed?['id'] != upcomingMed['id'] ||
+                _nextMed?['scheduledTime'] != upcomingMed['scheduledTime'])) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) setState(() => _nextMed = upcomingMed);
           });
@@ -454,31 +415,63 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _todayLogsStream,
           builder: (context, logsSnap) {
+            if (logsSnap.hasError) {
+              return _buildDataNotice('Could not load medication activity.');
+            }
+            if (!logsSnap.hasData &&
+                logsSnap.connectionState == ConnectionState.waiting) {
+              return _buildDataNotice('Loading medication activity...',
+                  loading: true);
+            }
             final allLogsDocs = logsSnap.data?.docs ?? [];
             final logs = allLogsDocs.where((doc) {
               final data = doc.data();
               final ts = data['timestamp'] as Timestamp?;
               if (ts == null) return false;
               final date = ts.toDate();
-              return (date.isAfter(
+              return data['patientUid'] == _uid &&
+                  data['deviceId'] == _deviceId &&
+                  (date.isAfter(
                           todayStart.subtract(const Duration(seconds: 1))) ||
                       date.isAtSameMomentAs(todayStart)) &&
                   date.isBefore(todayEnd);
             }).toList();
 
-            final taken =
-                logs.where((d) => d.data()['status'] == 'taken').length;
-            final missed =
-                logs.where((d) => d.data()['status'] == 'missed').length;
+            final taken = logs
+                .where((d) =>
+                    d.data()['eventTimeKnown'] != false &&
+                    isRecordedIntake(d.data()))
+                .length;
+            final missed = logs
+                .where((d) =>
+                    d.data()['eventTimeKnown'] != false &&
+                    d.data()['status'] == 'missed')
+                .length;
             final total = schedDocs.isEmpty ? 0 : schedDocs.length;
             final progress = total > 0 ? (taken / total).clamp(0.0, 1.0) : 0.0;
 
             return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _compartmentsStream,
               builder: (context, compSnap) {
-                final compDocs = compSnap.data?.docs ?? [];
+                if (compSnap.hasError) {
+                  return _buildDataNotice('Could not load pill inventory.');
+                }
+                if (!compSnap.hasData &&
+                    compSnap.connectionState == ConnectionState.waiting) {
+                  return _buildDataNotice('Loading pill inventory...',
+                      loading: true);
+                }
+                final compDocs = (compSnap.data?.docs ?? [])
+                    .where((doc) =>
+                        doc.data()['patientUid'] == _uid &&
+                        doc.data()['deviceId'] == _deviceId)
+                    .toList();
                 final lowStockCount = compDocs
-                    .where((d) => (d.data()['stockCount'] as int? ?? 0) <= 3)
+                    .where((d) =>
+                        (d.data()['medicationName'] as String? ?? '')
+                            .trim()
+                            .isNotEmpty &&
+                        (d.data()['stockCount'] as num? ?? 0) <= 3)
                     .length;
 
                 return SingleChildScrollView(
@@ -515,8 +508,6 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
     );
   }
 
-
-
   static const List<List<Color>> _avatarGradients = [
     [Color(0xFF00C882), Color(0xFF00A36C)], // Emerald Mint
     [Color(0xFF06B6D4), Color(0xFF0891B2)], // Ocean Cyan
@@ -525,8 +516,6 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
     [Color(0xFFF43F5E), Color(0xFFE11D48)], // Coral Rose
     [Color(0xFF475569), Color(0xFF1E293B)], // Midnight Slate
   ];
-
-
 
   String _cachedHeaderPhotoUrl = '';
   String _cachedHeaderName = '';
@@ -547,7 +536,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
           _cachedHeaderName = userData['name'] ?? widget.displayName;
           _cachedHeaderPhotoUrl = (userData['photoUrl'] ??
                   userData['profilePhotoUrl'] ??
-                  FirebaseAuth.instance.currentUser?.photoURL ??
+                  _authPhotoUrl ??
                   '')
               .toString();
           _cachedAvatarGradIdx = (userData['avatarGradientIndex'] as int? ?? 0)
@@ -559,7 +548,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
             : widget.displayName;
         final photoUrl = _cachedHeaderPhotoUrl.isNotEmpty
             ? _cachedHeaderPhotoUrl
-            : (FirebaseAuth.instance.currentUser?.photoURL ?? '');
+            : (_authPhotoUrl ?? '');
 
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -578,7 +567,8 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFF00A36C).withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
@@ -692,8 +682,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
 
   Widget _buildNextMedCard(Map<String, dynamic>? med) {
     final ts = med?['scheduledTime'] as Timestamp?;
-    final isUpcoming =
-        med != null && ts != null && ts.toDate().isAfter(DateTime.now());
+    final isUpcoming = med != null && ts != null && ts.toDate().isAfter(_now);
 
     final name = isUpcoming
         ? (med['medicationName'] ?? 'Medication')
@@ -704,7 +693,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
 
     String countdownLabel = 'All clear';
     if (isUpcoming) {
-      final diff = ts.toDate().difference(DateTime.now());
+      final diff = ts.toDate().difference(_now);
       countdownLabel = _formatCountdown(diff.isNegative ? Duration.zero : diff);
     }
 
@@ -856,7 +845,8 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
               onPressed: _dispatchingEmergency ? null : _onEmergencyDispense,
               icon: _dispatchingEmergency
                   ? const SmartDoseLoading(size: 20, color: Colors.white)
-                  : const Icon(Icons.emergency_rounded, size: 18, color: Colors.white),
+                  : const Icon(Icons.emergency_rounded,
+                      size: 18, color: Colors.white),
               label: Text(
                 _dispatchingEmergency
                     ? 'Sending Emergency Request…'
@@ -1034,7 +1024,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
       },
       {
         'icon': LucideIcons.qrCode,
-        'label': 'Pair\nCaregiver',
+        'label': 'My QR\nCode',
         'cb': () => Navigator.push(context,
             MaterialPageRoute(builder: (_) => const PairCaregiverScreen())),
       },
@@ -1110,7 +1100,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
     final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
     final primaryTextColor = theme.colorScheme.onSurface;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.65);
-    final now = DateTime.now();
+    final now = _now;
 
     // Sort logs newest-first and take up to 5
     final sortedLogs = [...logs]..sort((a, b) {
@@ -1128,7 +1118,8 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
       final ts = doc.data()['scheduledTime'] as Timestamp?;
       if (ts == null) return false;
       final t = ts.toDate();
-      final todayTime = DateTime(now.year, now.month, now.day, t.hour, t.minute);
+      final todayTime =
+          DateTime(now.year, now.month, now.day, t.hour, t.minute);
       return todayTime.isAfter(now);
     }).toList();
 
@@ -1180,18 +1171,18 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                     final data = doc.data();
                     final medName =
                         data['medicationName'] as String? ?? 'Medication';
-                    final status = data['status'] as String? ?? '';
-                    final type = data['type'] as String? ?? '';
+                    final status = doseOutcome(data);
                     final ts = data['timestamp'] as Timestamp?;
-                    final timeStr = ts != null
-                        ? DateFormat('hh:mm a').format(ts.toDate())
-                        : 'Today';
+                    final timeStr =
+                        data['eventTimeKnown'] == false || ts == null
+                            ? 'Time unknown'
+                            : DateFormat('hh:mm a').format(ts.toDate());
 
                     // Determine visual treatment based on status/type
-                    final bool isTaken = status == 'taken';
+                    final bool isTaken = status == 'taken' || status == 'late';
                     final bool isMissed = status == 'missed';
                     final bool isEmergency =
-                        type == 'emergency' || status == 'requested';
+                        status == 'emergency' || status == 'requested';
 
                     Color statusColor;
                     Color statusBg;
@@ -1213,16 +1204,57 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                           ? const Color(0xFF064E3B)
                           : const Color(0xFFECFDF5);
                       iconData = Icons.check_rounded;
-                      statusLabel = 'Taken';
-                      actionLabel = 'Dose taken';
+                      statusLabel = status == 'late' ? 'Taken Late' : 'Taken';
+                      actionLabel =
+                          status == 'late' ? 'Dose taken late' : 'Dose taken';
+                    } else if (status == 'dispensed') {
+                      statusColor = const Color(0xFF2563EB);
+                      statusBg = isDark
+                          ? const Color(0xFF1E3A8A)
+                          : const Color(0xFFDBEAFE);
+                      iconData = LucideIcons.pill;
+                      statusLabel = 'Dispensed';
+                      actionLabel = 'Pill dispensed; intake not confirmed';
+                    } else if (status == 'partial') {
+                      statusColor = const Color(0xFFD97706);
+                      statusBg = isDark
+                          ? const Color(0xFF78350F)
+                          : const Color(0xFFFEF3C7);
+                      iconData = Icons.warning_amber_rounded;
+                      statusLabel = 'Partial Dispense';
+                      actionLabel = 'Dispense incomplete';
+                    } else if ([
+                      'failed',
+                      'error',
+                      'out_of_stock',
+                      'dispense_blocked',
+                      'compartment_mismatch'
+                    ].contains(status)) {
+                      statusColor = const Color(0xFFDC2626);
+                      statusBg = isDark
+                          ? const Color(0xFF450A0A)
+                          : const Color(0xFFFEF2F2);
+                      iconData = Icons.warning_amber_rounded;
+                      statusLabel = 'Failed';
+                      actionLabel = 'Dispense failed';
                     } else {
-                      statusColor = const Color(0xFFEF4444);
+                      statusColor = isMissed
+                          ? const Color(0xFFEF4444)
+                          : const Color(0xFF64748B);
                       statusBg = isDark
                           ? const Color(0xFF451A1A)
                           : const Color(0xFFFEF2F2);
                       iconData = Icons.close_rounded;
-                      statusLabel = isMissed ? 'Missed' : 'Skipped';
-                      actionLabel = isMissed ? 'Dose missed' : 'Dose skipped';
+                      statusLabel = isMissed
+                          ? 'Missed'
+                          : status == 'skipped'
+                              ? 'Skipped'
+                              : 'Unknown';
+                      actionLabel = isMissed
+                          ? 'Dose missed'
+                          : status == 'skipped'
+                              ? 'Dose skipped'
+                              : 'Outcome not confirmed';
                     }
 
                     return Column(
@@ -1359,12 +1391,10 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                           (i) {
                             final doc = upcomingSchedDocs[i];
                             final data = doc.data();
-                            final medName =
-                                data['medicationName'] as String? ?? 'Medication';
-                            final dosage =
-                                data['dosage'] as String? ?? '';
-                            final ts =
-                                data['scheduledTime'] as Timestamp?;
+                            final medName = data['medicationName'] as String? ??
+                                'Medication';
+                            final dosage = data['dosage'] as String? ?? '';
+                            final ts = data['scheduledTime'] as Timestamp?;
                             final t = ts?.toDate();
                             final timeStr = t != null
                                 ? DateFormat('hh:mm a').format(DateTime(
@@ -1392,8 +1422,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                                           shape: BoxShape.circle,
                                         ),
                                         child: const Icon(LucideIcons.clock,
-                                            color: Color(0xFF3B82F6),
-                                            size: 20),
+                                            color: Color(0xFF3B82F6), size: 20),
                                       ),
                                       const SizedBox(width: 14),
                                       Expanded(

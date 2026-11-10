@@ -1,0 +1,41 @@
+{
+  "held_pill": {
+    "mode": "yolo",
+    "status": "Hold pill inside guide",
+    "count": 1,
+    "detections": [
+      {
+        "box": [
+          645.4140930175781,
+          271.66007232666016,
+          704.0312805175781,
+          302.68570709228516
+        ],
+        "label": "pill",
+        "confidence": 0.6664102673530579
+      }
+    ],
+    "updated_at": 1792227986.4668546,
+    "region": [
+      384,
+      180,
+      896,
+      540
+    ],
+    "stale": false
+  },
+  "no_pill": {
+    "mode": "yolo",
+    "status": "Hold pill inside guide",
+    "count": 0,
+    "detections": [],
+    "updated_at": 1792227986.9039516,
+    "region": [
+      384,
+      180,
+      896,
+      540
+    ],
+    "stale": false
+  }
+}

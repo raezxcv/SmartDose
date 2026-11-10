@@ -1,0 +1,5672 @@
+{
+  "source": "/home/admin/smartpill/camera/datasets/clean_pills",
+  "review_complete": false,
+  "coordinate_system": "OpenCV IMREAD_REDUCED_COLOR_4 decoded image",
+  "images": [
+    {
+      "id": 1,
+      "file": "IMG_20261017_170515.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        415,
+        394,
+        592,
+        503
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 2,
+      "file": "IMG_20261017_170515_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        422,
+        396,
+        598,
+        504
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 3,
+      "file": "IMG_20261017_170516.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        427,
+        376,
+        605,
+        484
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 4,
+      "file": "IMG_20261017_170516_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        420,
+        371,
+        599,
+        479
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 5,
+      "file": "IMG_20261017_170516_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        405,
+        368,
+        586,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 6,
+      "file": "IMG_20261017_170516_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        403,
+        368,
+        584,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 7,
+      "file": "IMG_20261017_170516_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        406,
+        363,
+        588,
+        472
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 8,
+      "file": "IMG_20261017_170516_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        409,
+        363,
+        591,
+        471
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 9,
+      "file": "IMG_20261017_170517.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        415,
+        362,
+        597,
+        470
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 10,
+      "file": "IMG_20261017_170517_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        431,
+        359,
+        613,
+        467
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 11,
+      "file": "IMG_20261017_170517_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        433,
+        359,
+        615,
+        467
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 12,
+      "file": "IMG_20261017_170517_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        439,
+        359,
+        621,
+        467
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 13,
+      "file": "IMG_20261017_170517_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        427,
+        363,
+        608,
+        471
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 14,
+      "file": "IMG_20261017_170517_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        404,
+        319,
+        581,
+        434
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 15,
+      "file": "IMG_20261017_170517_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        411,
+        313,
+        586,
+        428
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 16,
+      "file": "IMG_20261017_170518.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        464,
+        236,
+        640,
+        359
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 17,
+      "file": "IMG_20261017_170518_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        466,
+        209,
+        641,
+        337
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 18,
+      "file": "IMG_20261017_170518_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        412,
+        309,
+        569,
+        462
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 19,
+      "file": "IMG_20261017_170518_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        420,
+        318,
+        575,
+        474
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 20,
+      "file": "IMG_20261017_170518_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        464,
+        337,
+        613,
+        504
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 21,
+      "file": "IMG_20261017_170519.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        460,
+        305,
+        604,
+        481
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 22,
+      "file": "IMG_20261017_170519_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        447,
+        317,
+        588,
+        501
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 23,
+      "file": "IMG_20261017_170519_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        432,
+        340,
+        571,
+        527
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 24,
+      "file": "IMG_20261017_170519_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        428,
+        359,
+        567,
+        562
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 25,
+      "file": "IMG_20261017_170520.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        460,
+        350,
+        601,
+        560
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 26,
+      "file": "IMG_20261017_170520_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        482,
+        325,
+        622,
+        541
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 27,
+      "file": "IMG_20261017_170520_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        295,
+        657,
+        528
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 28,
+      "file": "IMG_20261017_170522.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        463,
+        274,
+        587,
+        454
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 29,
+      "file": "IMG_20261017_170523.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        466,
+        281,
+        591,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 30,
+      "file": "IMG_20261017_170523_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        449,
+        298,
+        576,
+        486
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 31,
+      "file": "IMG_20261017_170523_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        476,
+        291,
+        604,
+        476
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 32,
+      "file": "IMG_20261017_170523_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        488,
+        292,
+        617,
+        478
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 33,
+      "file": "IMG_20261017_170523_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        474,
+        299,
+        605,
+        496
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 34,
+      "file": "IMG_20261017_170523_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        453,
+        308,
+        583,
+        504
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 35,
+      "file": "IMG_20261017_170524.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        460,
+        303,
+        591,
+        497
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 36,
+      "file": "IMG_20261017_170524_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        475,
+        309,
+        607,
+        502
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 37,
+      "file": "IMG_20261017_170541.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        260,
+        477,
+        443,
+        580
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 38,
+      "file": "IMG_20261017_170543.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        239,
+        467,
+        424,
+        569
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 39,
+      "file": "IMG_20261017_170545.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        253,
+        456,
+        428,
+        550
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 40,
+      "file": "IMG_20261017_170547.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        213,
+        461,
+        388,
+        555
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 41,
+      "file": "IMG_20261017_170549.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        110,
+        533,
+        269,
+        621
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 42,
+      "file": "IMG_20261017_170551.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        208,
+        690,
+        355,
+        792
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 43,
+      "file": "IMG_20261017_170553.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        218,
+        607,
+        377,
+        707
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 44,
+      "file": "IMG_20261017_170556.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        203,
+        494,
+        355,
+        564
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 45,
+      "file": "IMG_20261017_170558.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        235,
+        435,
+        377,
+        523
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 46,
+      "file": "IMG_20261017_170600.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        441,
+        327,
+        564,
+        481
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 47,
+      "file": "IMG_20261017_170602.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        421,
+        446,
+        549,
+        561
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 48,
+      "file": "IMG_20261017_170605.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        382,
+        303,
+        495,
+        411
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 49,
+      "file": "IMG_20261017_170606.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        392,
+        291,
+        535,
+        434
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 50,
+      "file": "IMG_20261017_170608.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        339,
+        299,
+        486,
+        448
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 51,
+      "file": "IMG_20261017_170610.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        347,
+        342,
+        518,
+        502
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 52,
+      "file": "IMG_20261017_170726.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        186,
+        7,
+        443,
+        163
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 53,
+      "file": "IMG_20261017_170730.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        161,
+        12,
+        428,
+        173
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 54,
+      "file": "IMG_20261017_170732.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        553,
+        543,
+        872,
+        743
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 55,
+      "file": "IMG_20261017_170735.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        899,
+        221,
+        946,
+        269
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 56,
+      "file": "IMG_20261017_170737.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        45,
+        143,
+        203,
+        419
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 57,
+      "file": "IMG_20261017_170740.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        392,
+        599,
+        420,
+        679
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 58,
+      "file": "IMG_20261017_170743.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        440,
+        747,
+        528
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 59,
+      "file": "IMG_20261017_170745.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        848,
+        333,
+        987,
+        581
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 60,
+      "file": "IMG_20261017_170747.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        313,
+        246,
+        337,
+        277
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 61,
+      "file": "IMG_20261017_170749.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        343,
+        119,
+        367,
+        139
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 62,
+      "file": "IMG_20261017_170755.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        660,
+        440,
+        736,
+        501
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 63,
+      "file": "IMG_20261017_170757.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        267,
+        301,
+        494,
+        393
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 64,
+      "file": "IMG_20261017_170801.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        354,
+        227,
+        550,
+        309
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 65,
+      "file": "IMG_20261017_170804.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        346,
+        237,
+        547,
+        319
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 66,
+      "file": "IMG_20261017_170810.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        56,
+        41,
+        344,
+        243
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 67,
+      "file": "IMG_20261017_170812.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        576,
+        579,
+        608,
+        593
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 68,
+      "file": "IMG_20261017_170815.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        83,
+        481,
+        112,
+        504
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 69,
+      "file": "IMG_20261017_170910.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        543,
+        375,
+        677,
+        489
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 70,
+      "file": "IMG_20261017_170910_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        367,
+        664,
+        480
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 71,
+      "file": "IMG_20261017_170910_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        363,
+        664,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 72,
+      "file": "IMG_20261017_170910_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        350,
+        676,
+        469
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 73,
+      "file": "IMG_20261017_170910_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        323,
+        680,
+        439
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 74,
+      "file": "IMG_20261017_170910_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        532,
+        314,
+        675,
+        432
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 75,
+      "file": "IMG_20261017_170911.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        534,
+        322,
+        676,
+        441
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 76,
+      "file": "IMG_20261017_170911_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        546,
+        316,
+        688,
+        434
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 77,
+      "file": "IMG_20261017_170911_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        546,
+        317,
+        689,
+        435
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 78,
+      "file": "IMG_20261017_170911_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        543,
+        333,
+        686,
+        451
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 79,
+      "file": "IMG_20261017_170911_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        535,
+        344,
+        676,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 80,
+      "file": "IMG_20261017_170911_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        536,
+        341,
+        678,
+        458
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 81,
+      "file": "IMG_20261017_170912.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        380,
+        659,
+        499
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 82,
+      "file": "IMG_20261017_170912_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        512,
+        390,
+        653,
+        509
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 83,
+      "file": "IMG_20261017_170912_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        511,
+        384,
+        653,
+        502
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 84,
+      "file": "IMG_20261017_170912_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        506,
+        378,
+        647,
+        498
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 85,
+      "file": "IMG_20261017_170912_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        358,
+        661,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 86,
+      "file": "IMG_20261017_170913.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        509,
+        357,
+        655,
+        476
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 87,
+      "file": "IMG_20261017_170913_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        487,
+        340,
+        634,
+        459
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 88,
+      "file": "IMG_20261017_170913_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        466,
+        337,
+        613,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 89,
+      "file": "IMG_20261017_170913_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        383,
+        381,
+        533,
+        514
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 90,
+      "file": "IMG_20261017_170913_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        386,
+        381,
+        537,
+        502
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 91,
+      "file": "IMG_20261017_170914.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        373,
+        387,
+        525,
+        512
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 92,
+      "file": "IMG_20261017_170917.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        485,
+        313,
+        622,
+        437
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 93,
+      "file": "IMG_20261017_170917_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        482,
+        300,
+        620,
+        424
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 94,
+      "file": "IMG_20261017_170917_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        484,
+        295,
+        623,
+        418
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 95,
+      "file": "IMG_20261017_170917_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        490,
+        281,
+        631,
+        406
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 96,
+      "file": "IMG_20261017_170918.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        488,
+        280,
+        629,
+        405
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 97,
+      "file": "IMG_20261017_170918_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        490,
+        275,
+        632,
+        401
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 98,
+      "file": "IMG_20261017_170918_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        486,
+        274,
+        628,
+        400
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 99,
+      "file": "IMG_20261017_170918_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        483,
+        276,
+        625,
+        402
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 100,
+      "file": "IMG_20261017_170918_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        484,
+        272,
+        627,
+        399
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 101,
+      "file": "IMG_20261017_170918_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        483,
+        273,
+        625,
+        400
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 102,
+      "file": "IMG_20261017_170918_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        481,
+        270,
+        625,
+        397
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 103,
+      "file": "IMG_20261017_170919.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        480,
+        268,
+        623,
+        396
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 104,
+      "file": "IMG_20261017_170928.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        518,
+        275,
+        655,
+        374
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 105,
+      "file": "IMG_20261017_170928_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        279,
+        654,
+        378
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 106,
+      "file": "IMG_20261017_170928_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        511,
+        285,
+        649,
+        385
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 107,
+      "file": "IMG_20261017_170929.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        511,
+        278,
+        649,
+        378
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 108,
+      "file": "IMG_20261017_170929_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        266,
+        646,
+        367
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 109,
+      "file": "IMG_20261017_170929_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        506,
+        268,
+        644,
+        369
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 110,
+      "file": "IMG_20261017_170929_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        502,
+        259,
+        641,
+        360
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 111,
+      "file": "IMG_20261017_170929_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        503,
+        254,
+        642,
+        355
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 112,
+      "file": "IMG_20261017_170929_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        499,
+        261,
+        639,
+        363
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 113,
+      "file": "IMG_20261017_170933.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        514,
+        310,
+        642,
+        418
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 114,
+      "file": "IMG_20261017_170933_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        329,
+        649,
+        438
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 115,
+      "file": "IMG_20261017_170934.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        520,
+        332,
+        648,
+        441
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 116,
+      "file": "IMG_20261017_170934_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        514,
+        334,
+        641,
+        443
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 117,
+      "file": "IMG_20261017_170934_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        505,
+        321,
+        634,
+        432
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 118,
+      "file": "IMG_20261017_170934_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        499,
+        317,
+        628,
+        428
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 119,
+      "file": "IMG_20261017_170934_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        495,
+        318,
+        625,
+        430
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 120,
+      "file": "IMG_20261017_170934_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        491,
+        306,
+        622,
+        418
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 121,
+      "file": "IMG_20261017_170935.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        489,
+        306,
+        620,
+        418
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 122,
+      "file": "IMG_20261017_170935_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        488,
+        310,
+        619,
+        423
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 123,
+      "file": "IMG_20261017_170935_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        491,
+        310,
+        622,
+        422
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 124,
+      "file": "IMG_20261017_170935_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        487,
+        320,
+        618,
+        433
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 125,
+      "file": "IMG_20261017_170938.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        480,
+        227,
+        599,
+        330
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 126,
+      "file": "IMG_20261017_170938_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        481,
+        259,
+        598,
+        363
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 127,
+      "file": "IMG_20261017_170939.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        250,
+        645,
+        355
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 128,
+      "file": "IMG_20261017_170939_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        259,
+        641,
+        364
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 129,
+      "file": "IMG_20261017_170939_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        278,
+        634,
+        383
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 130,
+      "file": "IMG_20261017_170939_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        285,
+        646,
+        392
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 131,
+      "file": "IMG_20261017_170939_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        285,
+        645,
+        392
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 132,
+      "file": "IMG_20261017_170939_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        284,
+        639,
+        391
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 133,
+      "file": "IMG_20261017_170939_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        289,
+        637,
+        396
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 134,
+      "file": "IMG_20261017_170940.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        292,
+        637,
+        399
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 135,
+      "file": "IMG_20261017_170942.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        455,
+        421,
+        602,
+        531
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 136,
+      "file": "IMG_20261017_170944.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        466,
+        406,
+        616,
+        518
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 137,
+      "file": "IMG_20261017_170947.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        455,
+        402,
+        598,
+        491
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 138,
+      "file": "IMG_20261017_170949.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        456,
+        412,
+        599,
+        502
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 139,
+      "file": "IMG_20261017_170952.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        447,
+        409,
+        590,
+        500
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 140,
+      "file": "IMG_20261017_170954.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        441,
+        417,
+        582,
+        506
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 141,
+      "file": "IMG_20261017_170956.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        463,
+        438,
+        592,
+        521
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 142,
+      "file": "IMG_20261017_171038_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        254,
+        595,
+        324
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 143,
+      "file": "IMG_20261017_171038_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        256,
+        595,
+        326
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 144,
+      "file": "IMG_20261017_171038_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        265,
+        591,
+        335
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 145,
+      "file": "IMG_20261017_171038_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        518,
+        271,
+        588,
+        340
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 146,
+      "file": "IMG_20261017_171038_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        516,
+        281,
+        585,
+        352
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 147,
+      "file": "IMG_20261017_171038_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        279,
+        589,
+        349
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 148,
+      "file": "IMG_20261017_171039.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        277,
+        589,
+        348
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 149,
+      "file": "IMG_20261017_171039_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        283,
+        585,
+        353
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 150,
+      "file": "IMG_20261017_171039_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        287,
+        587,
+        357
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 151,
+      "file": "IMG_20261017_171039_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        516,
+        291,
+        584,
+        361
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 152,
+      "file": "IMG_20261017_171114.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        512,
+        444,
+        586,
+        522
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 153,
+      "file": "IMG_20261017_171114_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        516,
+        439,
+        589,
+        518
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 154,
+      "file": "IMG_20261017_171114_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        439,
+        589,
+        518
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 155,
+      "file": "IMG_20261017_171114_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        434,
+        590,
+        511
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 156,
+      "file": "IMG_20261017_171115.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        429,
+        588,
+        508
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 157,
+      "file": "IMG_20261017_171115_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        415,
+        588,
+        494
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 158,
+      "file": "IMG_20261017_171115_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        506,
+        427,
+        580,
+        507
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 159,
+      "file": "IMG_20261017_171115_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        509,
+        417,
+        583,
+        496
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 160,
+      "file": "IMG_20261017_171130.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        634,
+        421,
+        721,
+        513
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 161,
+      "file": "IMG_20261017_171130_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        643,
+        437,
+        731,
+        529
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 162,
+      "file": "IMG_20261017_171130_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        633,
+        437,
+        721,
+        529
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 163,
+      "file": "IMG_20261017_171130_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        627,
+        434,
+        714,
+        526
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 164,
+      "file": "IMG_20261017_171131.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        635,
+        418,
+        724,
+        511
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 165,
+      "file": "IMG_20261017_171131_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        647,
+        417,
+        735,
+        510
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 166,
+      "file": "IMG_20261017_171131_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        652,
+        415,
+        740,
+        508
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 167,
+      "file": "IMG_20261017_171131_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        643,
+        432,
+        731,
+        524
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 168,
+      "file": "IMG_20261017_171132.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        565,
+        437,
+        647,
+        524
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 169,
+      "file": "IMG_20261017_171135.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        549,
+        487,
+        646,
+        573
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 170,
+      "file": "IMG_20261017_171138.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        450,
+        631,
+        534
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 171,
+      "file": "IMG_20261017_171143.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        490,
+        415,
+        585,
+        508
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 172,
+      "file": "IMG_20261017_171152.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        526,
+        365,
+        589,
+        425
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 173,
+      "file": "IMG_20261017_171154.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        406,
+        586,
+        465
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 174,
+      "file": "IMG_20261017_171156.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        559,
+        472,
+        617,
+        527
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 175,
+      "file": "IMG_20261017_171158.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        546,
+        467,
+        604,
+        522
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 176,
+      "file": "IMG_20261017_171229.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        495,
+        316,
+        687,
+        457
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 177,
+      "file": "IMG_20261017_171316.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        479,
+        261,
+        570,
+        361
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 178,
+      "file": "IMG_20261017_171316_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        502,
+        255,
+        601,
+        350
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 179,
+      "file": "IMG_20261017_171316_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        508,
+        255,
+        609,
+        366
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 180,
+      "file": "IMG_20261017_171316_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        252,
+        612,
+        350
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 181,
+      "file": "IMG_20261017_171316_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        254,
+        609,
+        353
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 182,
+      "file": "IMG_20261017_171316_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        287,
+        626,
+        404
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 183,
+      "file": "IMG_20261017_171320.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        472,
+        512,
+        622,
+        590
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 184,
+      "file": "IMG_20261017_171320_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        487,
+        508,
+        645,
+        575
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 185,
+      "file": "IMG_20261017_171320_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        506,
+        496,
+        656,
+        561
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 186,
+      "file": "IMG_20261017_171320_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        490,
+        668,
+        563
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 187,
+      "file": "IMG_20261017_171320_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        512,
+        485,
+        668,
+        616
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 188,
+      "file": "IMG_20261017_171321.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        517,
+        483,
+        669,
+        610
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 189,
+      "file": "IMG_20261017_171321_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        469,
+        683,
+        600
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 190,
+      "file": "IMG_20261017_171321_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        472,
+        678,
+        539
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 191,
+      "file": "IMG_20261017_171321_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        464,
+        670,
+        534
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 192,
+      "file": "IMG_20261017_171321_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        513,
+        463,
+        667,
+        528
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 193,
+      "file": "IMG_20261017_171322.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        492,
+        449,
+        602,
+        498
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 194,
+      "file": "IMG_20261017_171322_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        455,
+        487,
+        593,
+        533
+      ],
+      "method": "edge",
+      "status": "proposed"
+    },
+    {
+      "id": 195,
+      "file": "IMG_20261017_171322_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        419,
+        461,
+        556,
+        542
+      ],
+      "method": "edge",
+      "status": "proposed"
+    },
+    {
+      "id": 196,
+      "file": "IMG_20261017_171322_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        410,
+        468,
+        544,
+        541
+      ],
+      "method": "edge",
+      "status": "proposed"
+    },
+    {
+      "id": 197,
+      "file": "IMG_20261017_171323.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        448,
+        420,
+        585,
+        532
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 198,
+      "file": "IMG_20261017_171323_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        442,
+        450,
+        567,
+        503
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 199,
+      "file": "IMG_20261017_171334.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        115,
+        576,
+        130,
+        622
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 200,
+      "file": "IMG_20261017_171335.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        197,
+        482,
+        369,
+        694
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 201,
+      "file": "IMG_20261017_171338.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        169,
+        467,
+        378,
+        731
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 202,
+      "file": "IMG_20261017_171341.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        175,
+        468,
+        375,
+        738
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 203,
+      "file": "IMG_20261017_171343.jpg",
+      "width": 768,
+      "height": 1024,
+      "box": [
+        317,
+        683,
+        335,
+        711
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 204,
+      "file": "IMG_20261017_171430.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        447,
+        298,
+        664,
+        527
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 205,
+      "file": "IMG_20261017_171435.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        420,
+        384,
+        615,
+        572
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 206,
+      "file": "IMG_20261017_171435_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        430,
+        388,
+        615,
+        572
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 207,
+      "file": "IMG_20261017_171436.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        465,
+        359,
+        602,
+        461
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 208,
+      "file": "IMG_20261017_171436_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        464,
+        356,
+        600,
+        460
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 209,
+      "file": "IMG_20261017_171436_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        459,
+        362,
+        621,
+        465
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 210,
+      "file": "IMG_20261017_171436_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        465,
+        362,
+        636,
+        471
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 211,
+      "file": "IMG_20261017_171436_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        470,
+        366,
+        612,
+        471
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 212,
+      "file": "IMG_20261017_171437.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        433,
+        367,
+        616,
+        535
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 213,
+      "file": "IMG_20261017_171437_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        417,
+        363,
+        621,
+        543
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 214,
+      "file": "IMG_20261017_171437_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        435,
+        376,
+        616,
+        565
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 215,
+      "file": "IMG_20261017_171437_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        437,
+        389,
+        614,
+        560
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 216,
+      "file": "IMG_20261017_171437_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        435,
+        384,
+        628,
+        572
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 217,
+      "file": "IMG_20261017_171437_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        440,
+        385,
+        617,
+        539
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 218,
+      "file": "IMG_20261017_171438.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        434,
+        386,
+        623,
+        566
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 219,
+      "file": "IMG_20261017_171438_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        444,
+        376,
+        630,
+        566
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 220,
+      "file": "IMG_20261017_171438_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        446,
+        372,
+        634,
+        559
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 221,
+      "file": "IMG_20261017_171438_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        453,
+        369,
+        632,
+        553
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 222,
+      "file": "IMG_20261017_171438_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        446,
+        364,
+        635,
+        535
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 223,
+      "file": "IMG_20261017_171438_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        461,
+        378,
+        627,
+        517
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 224,
+      "file": "IMG_20261017_171438_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        462,
+        378,
+        650,
+        552
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 225,
+      "file": "IMG_20261017_171439.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": null,
+      "method": "manual_required",
+      "status": "proposed"
+    },
+    {
+      "id": 226,
+      "file": "IMG_20261017_171439_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        410,
+        502,
+        539,
+        569
+      ],
+      "method": "edge",
+      "status": "proposed"
+    },
+    {
+      "id": 227,
+      "file": "IMG_20261017_171439_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        418,
+        483,
+        553,
+        565
+      ],
+      "method": "edge",
+      "status": "proposed"
+    },
+    {
+      "id": 228,
+      "file": "IMG_20261017_171443.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        399,
+        411,
+        617,
+        608
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 229,
+      "file": "IMG_20261017_171444.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        384,
+        609,
+        400,
+        625
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 230,
+      "file": "IMG_20261017_171446.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        388,
+        587,
+        403,
+        642
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 231,
+      "file": "IMG_20261017_171447.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        687,
+        490,
+        699,
+        502
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 232,
+      "file": "IMG_20261017_171450.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        408,
+        393,
+        652,
+        622
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 233,
+      "file": "IMG_20261017_171452.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        424,
+        597,
+        439,
+        635
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 234,
+      "file": "IMG_20261017_171455.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        448,
+        551,
+        458,
+        564
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 235,
+      "file": "IMG_20261017_171555.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        540,
+        427,
+        595,
+        484
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 236,
+      "file": "IMG_20261017_171555_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        419,
+        595,
+        476
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 237,
+      "file": "IMG_20261017_171555_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        419,
+        596,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 238,
+      "file": "IMG_20261017_171556.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        540,
+        421,
+        596,
+        478
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 239,
+      "file": "IMG_20261017_171556_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        420,
+        595,
+        478
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 240,
+      "file": "IMG_20261017_171556_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        538,
+        423,
+        595,
+        481
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 241,
+      "file": "IMG_20261017_171556_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        542,
+        423,
+        599,
+        480
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 242,
+      "file": "IMG_20261017_171556_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        545,
+        422,
+        602,
+        479
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 243,
+      "file": "IMG_20261017_171556_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        542,
+        420,
+        598,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 244,
+      "file": "IMG_20261017_171556_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        534,
+        414,
+        590,
+        472
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 245,
+      "file": "IMG_20261017_171557.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        418,
+        580,
+        476
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 246,
+      "file": "IMG_20261017_171557_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        518,
+        417,
+        574,
+        475
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 247,
+      "file": "IMG_20261017_171557_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        479,
+        422,
+        535,
+        480
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 248,
+      "file": "IMG_20261017_171557_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        468,
+        419,
+        523,
+        477
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 249,
+      "file": "IMG_20261017_171557_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        452,
+        424,
+        508,
+        482
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 250,
+      "file": "IMG_20261017_171557_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        448,
+        422,
+        505,
+        481
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 251,
+      "file": "IMG_20261017_171558.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        444,
+        421,
+        500,
+        478
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 252,
+      "file": "IMG_20261017_171558_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        456,
+        422,
+        512,
+        480
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 253,
+      "file": "IMG_20261017_171558_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        482,
+        410,
+        537,
+        468
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 254,
+      "file": "IMG_20261017_171558_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        506,
+        427,
+        561,
+        485
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 255,
+      "file": "IMG_20261017_171559.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        518,
+        429,
+        574,
+        487
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 256,
+      "file": "IMG_20261017_171559_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        532,
+        436,
+        588,
+        493
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 257,
+      "file": "IMG_20261017_171559_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        533,
+        438,
+        589,
+        496
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 258,
+      "file": "IMG_20261017_171559_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        541,
+        438,
+        598,
+        496
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 259,
+      "file": "IMG_20261017_171559_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        534,
+        429,
+        590,
+        486
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 260,
+      "file": "IMG_20261017_171600.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        523,
+        436,
+        580,
+        495
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 261,
+      "file": "IMG_20261017_171600_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        441,
+        582,
+        501
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 262,
+      "file": "IMG_20261017_171600_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        527,
+        450,
+        584,
+        510
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 263,
+      "file": "IMG_20261017_171604.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        439,
+        441,
+        552,
+        563
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 264,
+      "file": "IMG_20261017_171606.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        444,
+        458,
+        552,
+        571
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 265,
+      "file": "IMG_20261017_171607.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        459,
+        429,
+        581,
+        551
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 266,
+      "file": "IMG_20261017_171609.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        479,
+        419,
+        595,
+        538
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 267,
+      "file": "IMG_20261017_171611.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        472,
+        414,
+        598,
+        540
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 268,
+      "file": "IMG_20261017_171613.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        535,
+        568,
+        595
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 269,
+      "file": "IMG_20261017_172108.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        526,
+        423,
+        586,
+        451
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 270,
+      "file": "IMG_20261017_172108_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        526,
+        421,
+        577,
+        442
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 271,
+      "file": "IMG_20261017_172108_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        419,
+        574,
+        441
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 272,
+      "file": "IMG_20261017_172108_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        422,
+        585,
+        445
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 273,
+      "file": "IMG_20261017_172108_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        523,
+        423,
+        581,
+        449
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 274,
+      "file": "IMG_20261017_172109.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        519,
+        418,
+        575,
+        444
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 275,
+      "file": "IMG_20261017_172109_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        523,
+        421,
+        574,
+        440
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 276,
+      "file": "IMG_20261017_172109_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        526,
+        421,
+        582,
+        443
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 277,
+      "file": "IMG_20261017_172109_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        413,
+        576,
+        440
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 278,
+      "file": "IMG_20261017_172109_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        524,
+        405,
+        584,
+        432
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 279,
+      "file": "IMG_20261017_172109_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        530,
+        413,
+        583,
+        435
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 280,
+      "file": "IMG_20261017_172109_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        526,
+        407,
+        590,
+        432
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 281,
+      "file": "IMG_20261017_172110.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        413,
+        582,
+        439
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 282,
+      "file": "IMG_20261017_172110_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        408,
+        588,
+        436
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 283,
+      "file": "IMG_20261017_172110_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        532,
+        415,
+        590,
+        441
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 284,
+      "file": "IMG_20261017_172110_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        533,
+        421,
+        590,
+        445
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 285,
+      "file": "IMG_20261017_172110_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        513,
+        374,
+        605,
+        431
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 286,
+      "file": "IMG_20261017_172111.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        420,
+        583,
+        440
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 287,
+      "file": "IMG_20261017_172111_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        424,
+        596,
+        443
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 288,
+      "file": "IMG_20261017_172111_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        560,
+        435,
+        609,
+        455
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 289,
+      "file": "IMG_20261017_172111_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        552,
+        441,
+        605,
+        458
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 290,
+      "file": "IMG_20261017_172112.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        548,
+        430,
+        598,
+        455
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 291,
+      "file": "IMG_20261017_172112_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        543,
+        431,
+        599,
+        450
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 292,
+      "file": "IMG_20261017_172112_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        539,
+        441,
+        592,
+        460
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 293,
+      "file": "IMG_20261017_172112_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        538,
+        439,
+        588,
+        463
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 294,
+      "file": "IMG_20261017_172113.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        430,
+        585,
+        457
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 295,
+      "file": "IMG_20261017_172113_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        432,
+        587,
+        454
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 296,
+      "file": "IMG_20261017_172113_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        529,
+        432,
+        586,
+        455
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 297,
+      "file": "IMG_20261017_172113_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        495,
+        384,
+        587,
+        450
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 298,
+      "file": "IMG_20261017_172114.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        527,
+        431,
+        581,
+        455
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 299,
+      "file": "IMG_20261017_172114_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        532,
+        430,
+        588,
+        449
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 300,
+      "file": "IMG_20261017_172114_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        545,
+        444,
+        600,
+        465
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 301,
+      "file": "IMG_20261017_172114_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        524,
+        410,
+        612,
+        468
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 302,
+      "file": "IMG_20261017_172118.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        140,
+        17,
+        345,
+        184
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 303,
+      "file": "IMG_20261017_172119.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        144,
+        18,
+        361,
+        189
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 304,
+      "file": "IMG_20261017_172121.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        136,
+        17,
+        360,
+        184
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 305,
+      "file": "IMG_20261017_172123.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        118,
+        14,
+        351,
+        223
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 306,
+      "file": "IMG_20261017_172125.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        491,
+        391,
+        616,
+        541
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 307,
+      "file": "IMG_20261017_172127.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        469,
+        359,
+        598,
+        507
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 308,
+      "file": "IMG_20261017_172129.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        481,
+        375,
+        612,
+        521
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 309,
+      "file": "IMG_20261017_172130.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        489,
+        392,
+        617,
+        539
+      ],
+      "method": "bright",
+      "status": "proposed"
+    },
+    {
+      "id": 310,
+      "file": "IMG_20261017_172211.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        509,
+        417,
+        595,
+        508
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 311,
+      "file": "IMG_20261017_172211_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        406,
+        601,
+        497
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 312,
+      "file": "IMG_20261017_172211_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        511,
+        394,
+        597,
+        483
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 313,
+      "file": "IMG_20261017_172211_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        527,
+        389,
+        614,
+        479
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 314,
+      "file": "IMG_20261017_172211_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        523,
+        390,
+        610,
+        481
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 315,
+      "file": "IMG_20261017_172211_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        520,
+        380,
+        607,
+        470
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 316,
+      "file": "IMG_20261017_172212.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        379,
+        609,
+        468
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 317,
+      "file": "IMG_20261017_172212_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        530,
+        371,
+        618,
+        462
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 318,
+      "file": "IMG_20261017_172212_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        374,
+        618,
+        463
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 319,
+      "file": "IMG_20261017_172212_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        372,
+        619,
+        462
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 320,
+      "file": "IMG_20261017_172212_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        367,
+        602,
+        458
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 321,
+      "file": "IMG_20261017_172212_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        513,
+        369,
+        600,
+        460
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 322,
+      "file": "IMG_20261017_172212_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        514,
+        369,
+        602,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 323,
+      "file": "IMG_20261017_172213.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        367,
+        603,
+        460
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 324,
+      "file": "IMG_20261017_172213_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        376,
+        594,
+        467
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 325,
+      "file": "IMG_20261017_172213_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        375,
+        594,
+        466
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 326,
+      "file": "IMG_20261017_172213_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        508,
+        373,
+        595,
+        463
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 327,
+      "file": "IMG_20261017_172214.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        379,
+        594,
+        467
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 328,
+      "file": "IMG_20261017_172214_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        505,
+        373,
+        593,
+        465
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 329,
+      "file": "IMG_20261017_172214_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        502,
+        365,
+        590,
+        458
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 330,
+      "file": "IMG_20261017_172214_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        497,
+        370,
+        585,
+        462
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 331,
+      "file": "IMG_20261017_172215.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        503,
+        369,
+        590,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 332,
+      "file": "IMG_20261017_172215_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        500,
+        365,
+        588,
+        458
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 333,
+      "file": "IMG_20261017_172215_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        499,
+        370,
+        587,
+        460
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 334,
+      "file": "IMG_20261017_172215_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        511,
+        373,
+        599,
+        465
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 335,
+      "file": "IMG_20261017_172216.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        515,
+        368,
+        604,
+        460
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 336,
+      "file": "IMG_20261017_172216_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        371,
+        599,
+        464
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 337,
+      "file": "IMG_20261017_172219.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        531,
+        371,
+        620,
+        464
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 338,
+      "file": "IMG_20261017_172219_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        532,
+        374,
+        621,
+        467
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 339,
+      "file": "IMG_20261017_172219_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        544,
+        373,
+        634,
+        469
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 340,
+      "file": "IMG_20261017_172220.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        544,
+        373,
+        634,
+        468
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 341,
+      "file": "IMG_20261017_172220_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        546,
+        362,
+        637,
+        458
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 342,
+      "file": "IMG_20261017_172220_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        530,
+        360,
+        620,
+        455
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 343,
+      "file": "IMG_20261017_172220_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        360,
+        618,
+        457
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 344,
+      "file": "IMG_20261017_172220_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        523,
+        365,
+        614,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 345,
+      "file": "IMG_20261017_172220_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        523,
+        365,
+        613,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 346,
+      "file": "IMG_20261017_172220_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        520,
+        366,
+        610,
+        463
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 347,
+      "file": "IMG_20261017_172221.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        520,
+        365,
+        611,
+        461
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 348,
+      "file": "IMG_20261017_172221_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        368,
+        612,
+        465
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 349,
+      "file": "IMG_20261017_172221_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        365,
+        612,
+        462
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 350,
+      "file": "IMG_20261017_172221_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        375,
+        615,
+        471
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 351,
+      "file": "IMG_20261017_172221_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        383,
+        618,
+        480
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 352,
+      "file": "IMG_20261017_172221_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        534,
+        387,
+        622,
+        482
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 353,
+      "file": "IMG_20261017_172222.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        542,
+        401,
+        631,
+        498
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 354,
+      "file": "IMG_20261017_172223.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        525,
+        372,
+        613,
+        469
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 355,
+      "file": "IMG_20261017_172225.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        490,
+        456,
+        580,
+        547
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 356,
+      "file": "IMG_20261017_172227.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        512,
+        461,
+        603,
+        554
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 357,
+      "file": "IMG_20261017_172229.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        465,
+        600,
+        557
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 358,
+      "file": "IMG_20261017_172231.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        454,
+        599,
+        547
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 359,
+      "file": "IMG_20261017_172232.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        456,
+        597,
+        548
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 360,
+      "file": "IMG_20261017_172256.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        504,
+        436,
+        597,
+        520
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 361,
+      "file": "IMG_20261017_172256_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        505,
+        423,
+        599,
+        508
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 362,
+      "file": "IMG_20261017_172256_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        504,
+        426,
+        599,
+        510
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 363,
+      "file": "IMG_20261017_172256_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        505,
+        431,
+        599,
+        517
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 364,
+      "file": "IMG_20261017_172256_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        503,
+        431,
+        597,
+        514
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 365,
+      "file": "IMG_20261017_172256_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        501,
+        433,
+        595,
+        516
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 366,
+      "file": "IMG_20261017_172257.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        502,
+        428,
+        597,
+        511
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 367,
+      "file": "IMG_20261017_172257_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        500,
+        423,
+        595,
+        509
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 368,
+      "file": "IMG_20261017_172257_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        500,
+        427,
+        594,
+        510
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 369,
+      "file": "IMG_20261017_172257_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        500,
+        433,
+        594,
+        517
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 370,
+      "file": "IMG_20261017_172257_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        429,
+        602,
+        513
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 371,
+      "file": "IMG_20261017_172257_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        435,
+        604,
+        519
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 372,
+      "file": "IMG_20261017_172257_6.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        444,
+        604,
+        532
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 373,
+      "file": "IMG_20261017_172258.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        513,
+        438,
+        607,
+        527
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 374,
+      "file": "IMG_20261017_172258_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        516,
+        430,
+        611,
+        514
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 375,
+      "file": "IMG_20261017_172258_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        427,
+        606,
+        513
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 376,
+      "file": "IMG_20261017_172258_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        510,
+        427,
+        605,
+        512
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 377,
+      "file": "IMG_20261017_172258_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        420,
+        603,
+        507
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 378,
+      "file": "IMG_20261017_172258_5.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        507,
+        416,
+        602,
+        498
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 379,
+      "file": "IMG_20261017_172259.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        496,
+        418,
+        590,
+        502
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 380,
+      "file": "IMG_20261017_172259_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        494,
+        421,
+        589,
+        506
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 381,
+      "file": "IMG_20261017_172259_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        501,
+        431,
+        596,
+        515
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 382,
+      "file": "IMG_20261017_172259_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        501,
+        432,
+        595,
+        515
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 383,
+      "file": "IMG_20261017_172300.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        495,
+        438,
+        589,
+        522
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 384,
+      "file": "IMG_20261017_172300_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        490,
+        429,
+        584,
+        513
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 385,
+      "file": "IMG_20261017_172300_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        492,
+        430,
+        586,
+        513
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 386,
+      "file": "IMG_20261017_172300_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        493,
+        423,
+        588,
+        506
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 387,
+      "file": "IMG_20261017_172301.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        496,
+        438,
+        590,
+        522
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 388,
+      "file": "IMG_20261017_172301_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        504,
+        444,
+        599,
+        529
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 389,
+      "file": "IMG_20261017_172301_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        514,
+        454,
+        609,
+        543
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 390,
+      "file": "IMG_20261017_172301_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        527,
+        436,
+        623,
+        521
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 391,
+      "file": "IMG_20261017_172302.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        437,
+        624,
+        522
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 392,
+      "file": "IMG_20261017_172302_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        524,
+        451,
+        619,
+        539
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 393,
+      "file": "IMG_20261017_172302_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        521,
+        446,
+        616,
+        531
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 394,
+      "file": "IMG_20261017_172302_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        524,
+        457,
+        618,
+        543
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 395,
+      "file": "IMG_20261017_172302_4.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        528,
+        455,
+        623,
+        542
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 396,
+      "file": "IMG_20261017_172303.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        522,
+        457,
+        616,
+        545
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 397,
+      "file": "IMG_20261017_172303_1.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        524,
+        460,
+        618,
+        546
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 398,
+      "file": "IMG_20261017_172303_2.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        536,
+        480,
+        629,
+        567
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 399,
+      "file": "IMG_20261017_172303_3.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        547,
+        482,
+        640,
+        570
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 400,
+      "file": "IMG_20261017_172304.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        556,
+        479,
+        649,
+        567
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 401,
+      "file": "IMG_20261017_172310.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        459,
+        459,
+        545,
+        546
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 402,
+      "file": "IMG_20261017_172312.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        472,
+        454,
+        557,
+        539
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 403,
+      "file": "IMG_20261017_172314.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        480,
+        448,
+        564,
+        533
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 404,
+      "file": "IMG_20261017_172316.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        494,
+        452,
+        578,
+        537
+      ],
+      "method": "color",
+      "status": "proposed"
+    },
+    {
+      "id": 405,
+      "file": "IMG_20261017_172318.jpg",
+      "width": 1024,
+      "height": 768,
+      "box": [
+        552,
+        458,
+        629,
+        536
+      ],
+      "method": "color",
+      "status": "proposed"
+    }
+  ]
+}

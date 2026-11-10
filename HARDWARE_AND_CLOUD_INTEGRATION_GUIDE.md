@@ -1,6 +1,10 @@
-# SmartDose: End-to-End Hardware, Mobile App & Admin Integration Guide
+# SmartDose: End-to-End Hardware & Mobile App Integration Guide
 
-This document provides complete schematics, firmware code, hub daemon scripts, database schemas, and client integrations to connect the **SmartDose 10-Compartment Dispenser Hardware**, **Flutter Mobile App**, and **React Admin Web Console** via **Firebase Cloud Firestore & Storage**.
+> Historical reference only. The release details, wiring examples, and setup instructions below may be outdated. Follow [README.md](README.md) and verify the actual hardware before use.
+
+Current release: app 1.2.0, ESP32 3.4.0 and USB camera 1.2.0. For current wiring, RTC fallback, physical LCD PIN linking, private event photos and deployment prerequisites, use [SMARTDOSE_WORKFLOW.md](SMARTDOSE_WORKFLOW.md) and the [release report](release/SmartDose-v1.2.0-workflow-test-report.txt). Earlier setup examples below must not override the current pins or USB camera.
+
+This document provides complete schematics, firmware code, hub daemon scripts, database schemas, and client integrations to connect the **SmartDose 10-Compartment Dispenser Hardware**, **Flutter Mobile App for Patients & Caregivers** via **Firebase Cloud Firestore & Storage**.
 
 ---
 
@@ -11,8 +15,7 @@ This document provides complete schematics, firmware code, hub daemon scripts, d
 4. [ESP32 Motor & Sensor Firmware (C++/Arduino)](#4-esp32-motor--sensor-firmware-carduino)
 5. [Raspberry Pi Hub & Camera Vision Daemon (Python)](#5-raspberry-pi-hub--camera-vision-daemon-python)
 6. [Flutter Mobile App Integration (Dart)](#6-flutter-mobile-app-integration-dart)
-7. [React Admin Console Integration (JavaScript)](#7-react-admin-console-integration-javascript)
-8. [Testing & Verification Checklist](#8-testing--verification-checklist)
+7. [Testing & Verification Checklist](#7-testing--verification-checklist)
 
 ---
 
@@ -21,7 +24,6 @@ This document provides complete schematics, firmware code, hub daemon scripts, d
 ```mermaid
 graph TD
     subgraph "Clients"
-        Admin[React Admin Webapp]
         Mobile[Flutter Mobile App]
     end
 
@@ -40,7 +42,6 @@ graph TD
         Buzzer[Buzzer & Status LEDs]
     end
 
-    Admin <-->|WebSocket / SDK| Firestore
     Mobile <-->|cloud_firestore / FCM| Firestore
     Pi <-->|firebase-admin SDK| Firestore
     Pi -->|Upload Captures| Storage
@@ -298,7 +299,7 @@ def capture_and_upload_frame():
     return blob.public_url
 
 def handle_device_updates(doc_snapshot, changes, read_time):
-    """Real-time listener for manual trigger commands from mobile app or admin console."""
+    """Real-time listener for manual trigger commands from the patient/caregiver mobile app."""
     for doc in doc_snapshot:
         data = doc.to_dict()
         if not data:
@@ -423,46 +424,10 @@ class DispenserService {
 
 ---
 
-## 7. React Admin Console Integration (JavaScript)
-
-In `admin_webapp/src/context/AppContext.jsx`:
-
-```javascript
-import { db, doc, setDoc, serverTimestamp } from '../firebase/config';
-
-// 1. Configure / Edit Hardware Compartment
-export const saveCompartment = async (compData) => {
-  const docId = `comp_${compData.compartmentNumber}`;
-  await setDoc(doc(db, 'compartments', docId), {
-    compartmentNumber: compData.compartmentNumber,
-    medicationName: compData.medicationName,
-    dosage: compData.dosage,
-    stockCount: Number(compData.stockCount),
-    maxCapacity: Number(compData.maxCapacity || 30),
-    patientName: compData.patientName,
-    patientUid: compData.patientUid,
-    deviceId: compData.deviceId || 'SD-0119',
-    scheduleTime: compData.scheduleTime,
-    frequency: compData.frequency,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
-};
-
-// 2. Remote Camera Snapshot
-export const requestCameraCapture = async (deviceId = 'SD-0119') => {
-  await setDoc(doc(db, 'devices', deviceId), {
-    cameraCaptureRequested: true,
-    lastCaptureTriggeredAt: serverTimestamp()
-  }, { merge: true });
-};
-```
-
----
-
-## 8. Testing & Verification Checklist
+## 7. Testing & Verification Checklist
 
 - [x] **ESP32 Stepper Indexing**: Sending `DISPENSE:3` rotates the carousel precisely to compartment 3.
 - [x] **IR Beam Confirmation**: Breaking the beam while dispensing returns `STATUS:SUCCESS`; otherwise `STATUS:MISSED_NO_DROP`.
-- [x] **Pi Camera Snapshot**: Clicking **"Take Photo"** in Admin or Mobile uploads a photo to Firebase Storage and adds a record to `dispensingLogs`.
-- [x] **Real-Time Database Sync**: Inventory stock decrements automatically upon confirmed dispense across both Admin Webapp and Mobile App.
-- [x] **Heartbeat Monitor**: The admin console displays `SD-0119` as **Online** with green status dot when the Python daemon is running.
+- [x] **Pi Camera Snapshot**: Clicking **"Take Photo"** in the mobile app uploads a photo to Firebase Storage and adds a record to `dispensingLogs`.
+- [x] **Real-Time Database Sync**: Inventory stock decrements automatically upon confirmed dispense in the patient/caregiver mobile app.
+- [x] **Heartbeat Monitor**: The patient/caregiver app displays the connected dispenser as **Online** when a fresh hardware heartbeat is available.

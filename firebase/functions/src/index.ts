@@ -1,0 +1,27 @@
+import {initializeApp} from "firebase-admin/app";
+import {getFirestore} from "firebase-admin/firestore";
+import {getDatabase} from "firebase-admin/database";
+import {getMessaging} from "firebase-admin/messaging";
+import {onDocumentCreated} from "firebase-functions/v2/firestore";
+import {HttpsError, onCall} from "firebase-functions/v2/https";
+import {notifyDispense} from "./notifications";
+import {claimDispenser} from "./provisioning";
+
+initializeApp();
+
+export const dispenseNotifications = onDocumentCreated({document: "dispensingLogs/{logId}",
+  region: "us-central1", retry: true, maxInstances: 2}, async (event) => {
+  if (event.data) await notifyDispense(getFirestore(), getMessaging(), event.params.logId, event.data.data());
+});
+
+export const claimDispenserWithCode = onCall({region: "us-central1", maxInstances: 2,
+  timeoutSeconds: 30}, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in before linking a dispenser.");
+  return claimDispenser(getFirestore(), getDatabase(), request.auth.uid, request.data || {});
+});
+
+export const emergencyNotifications = onDocumentCreated({document: "emergencyRequests/{requestId}",
+  region: "us-central1", retry: true, maxInstances: 2}, async (event) => {
+  if (event.data) await notifyDispense(getFirestore(), getMessaging(), event.params.requestId,
+    {...event.data.data(), notificationType: "sos"});
+});

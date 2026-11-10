@@ -1,7 +1,7 @@
 # 01. System Architecture Diagram — SmartDose
 
 ## Description
-This diagram illustrates the multi-tier architecture of the SmartDose system, encompassing the **Hardware/Edge Tier** (ESP32 MCU, Raspberry Pi, Sensors, Motors, GSM), **Cloud Tier** (Firebase Auth, Cloud Firestore, FCM, Cloud Storage), and **Application Tier** (Flutter Mobile App & React Admin Web Console).
+This diagram illustrates the multi-tier architecture of the SmartDose system, encompassing the **Hardware/Edge Tier** (ESP32 MCU, Raspberry Pi, Sensors, Motors, GSM), **Cloud Tier** (Firebase Auth, Cloud Firestore, FCM, Cloud Storage), and **Application Tier** (Flutter Mobile App for Patients & Caregivers).
 
 ---
 
@@ -39,7 +39,6 @@ graph TB
     subgraph Client_Applications ["APPLICATION & CLIENT TIER"]
         direction TB
         FLUTTER_APP["SmartDose Android App (Flutter + Riverpod)<br/>Patient / Caregiver Interface"]
-        WEB_ADMIN["SmartDose Admin Console (React + Vite)<br/>System Administration & Monitoring"]
         CELLULAR_SMS["Emergency Contact Mobile Handsets<br/>Direct Cellular SMS Alerts"]
     end
 
@@ -59,8 +58,6 @@ graph TB
     RPI -->|HTTPS Stream & Media Upload| FBSTORAGE
     FLUTTER_APP <-->|Firebase SDK / Realtime Sync| FIRESTORE
     FLUTTER_APP <-->|Auth Tokens| FBAUTH
-    WEB_ADMIN <-->|Firebase SDK / Realtime Sync| FIRESTORE
-    WEB_ADMIN <-->|Admin Auth| FBAUTH
 
     %% Alerts & Streaming
     FCM -->|Push Notification Signals| FLUTTER_APP

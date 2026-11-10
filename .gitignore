@@ -44,6 +44,18 @@ flutter_app/android/app/google-services.json
 flutter_app/GoogleService-Info.plist
 *.keystore
 *.jks
+**/SmartDoseGatewaySecrets.h
+**/SmartDoseDeviceConfig.h
+/SmartDose1.6.ino
+/updatedworking hardwarecalibrated.ino
+/SmartDose_Storage_Diagnostic/
+/SmartDose_Pi_Gateway_Diagnostic/
+/release/
+/flutter_app/android/app/src/main/res/values/firebase.xml
+/SmartDose_Pi_Assisted/*.ino
+/SmartDose_Pi_Gateway/*.ino
+/SmartDose_LCD_Recovery/*.ino
+/SmartDose_Config_Diagnostics/*.ino
 
 # ── Node / Web tooling ─────────────────────────────────────────
 node_modules/
@@ -64,3 +76,14 @@ firebase/functions/lib/
 
 # Extra google-services copies in assets
 flutter_app/assets/google-services*.json
+
+# Downloaded build tools and private Android release signing material
+.tools/
+.signing/
+raspberry_pi/.env
+raspberry_pi/.venv/
+raspberry_pi/from_rpi/
+raspberry_pi/photos/
+raspberry_pi/.retention-state.json
+raspberry_pi/*service*account*.json
+**/__pycache__/

@@ -1,18 +1,34 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
-import 'package:http/http.dart' as http;
+import 'package:smartdose/services/hardware_service.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:smartdose/shared/widgets/dispenser_code_dialog.dart';
 import '../../pairing/screens/connect_patient_screen.dart';
 import '../../pairing/services/pairing_service.dart';
 
+typedef DeviceIdReader = Future<String?> Function(String patientUid);
+typedef DeviceStatusWatcher = Stream<Map<String, dynamic>?> Function(
+    String deviceId);
+
 class DeviceConnectedScreen extends StatefulWidget {
   final String? patientUid;
-  const DeviceConnectedScreen({super.key, this.patientUid});
+  final DeviceIdReader? readDeviceId;
+  final DeviceStatusWatcher? watchDevice;
+  final String? Function()? currentUserUid;
+  final Duration loadTimeout;
+
+  const DeviceConnectedScreen({
+    super.key,
+    this.patientUid,
+    this.readDeviceId,
+    this.watchDevice,
+    this.currentUserUid,
+    this.loadTimeout = const Duration(seconds: 12),
+  });
 
   @override
   State<DeviceConnectedScreen> createState() => _DeviceConnectedScreenState();
@@ -20,57 +36,50 @@ class DeviceConnectedScreen extends StatefulWidget {
 
 class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
   final PairingService _pairingService = PairingService();
-  String? get _targetUid => widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid;
+  String? get _targetUid =>
+      widget.patientUid ??
+      (widget.currentUserUid != null
+          ? widget.currentUserUid!()
+          : FirebaseAuth.instance.currentUser?.uid);
   Map<String, dynamic>? _deviceData;
   String? _deviceId;
   bool _loading = true;
   StreamSubscription? _deviceSubscription;
-  int _targetServoAngle = 0;
-  bool _sendingServo = false;
+  bool _sendingControl = false;
+  Timer? _statusTimer;
+  Timer? _loadTimer;
+  int _listenGeneration = 0;
+  String? _loadErrorTitle;
+  String? _loadErrorMessage;
 
-  Future<void> _sendServoCommand(int angle) async {
-    setState(() {
-      _targetServoAngle = angle;
-      _sendingServo = true;
-    });
-
+  Future<void> _sendDeviceCommand(String type) async {
+    final patientUid = _targetUid;
+    if (_sendingControl || _deviceId == null || patientUid == null) {
+      return;
+    }
+    setState(() => _sendingControl = true);
     try {
-      if (_deviceId != null) {
-        await FirebaseFirestore.instance
-            .collection('devices')
-            .doc(_deviceId)
-            .update({
-          'servoAngle': angle,
-          'lastServoCommandAt': FieldValue.serverTimestamp(),
-        });
-      }
-
-      final url = Uri.parse(
-          'https://smart-pill-dispenser-baa02-default-rtdb.firebaseio.com/hardware/servo1.json');
-      await http.put(url, body: jsonEncode(angle));
-
+      await HardwareService.instance.sendCommand(
+          deviceId: _deviceId!, expectedPatientUid: patientUid, type: type);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('ESP32 Servo command sent: $angle°'),
+            content: Text(type == 'sync'
+                ? 'ESP32 confirmed data sync.'
+                : 'ESP32 acknowledged the restart. Reconnecting shortly.'),
             backgroundColor: const Color(0xFF00A36C),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16)),
           ),
         );
       }
-    } catch (e) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update servo: $e'),
-            backgroundColor: Colors.red.shade700,
-          ),
+              content: Text('$error'), backgroundColor: Colors.red.shade700),
         );
       }
     } finally {
-      if (mounted) setState(() => _sendingServo = false);
+      if (mounted) setState(() => _sendingControl = false);
     }
   }
 
@@ -78,73 +87,202 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
   void initState() {
     super.initState();
     _listenToDevice();
+    _statusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didUpdateWidget(DeviceConnectedScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.patientUid != widget.patientUid) _refresh();
   }
 
   @override
   void dispose() {
+    _listenGeneration++;
     _deviceSubscription?.cancel();
+    _statusTimer?.cancel();
+    _loadTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _listenToDevice() async {
+    final generation = ++_listenGeneration;
+    _loadTimer?.cancel();
+    final previousSubscription = _deviceSubscription;
+    _deviceSubscription = null;
+    unawaited(previousSubscription?.cancel());
+    if (!mounted || generation != _listenGeneration) return;
+    setState(() {
+      _loading = true;
+      _deviceId = null;
+      _deviceData = null;
+      _loadErrorTitle = null;
+      _loadErrorMessage = null;
+    });
+    _loadTimer = Timer(widget.loadTimeout, () {
+      _failDeviceLoad(
+        generation,
+        'Device status is taking too long',
+        'Check your phone\'s internet connection, then tap Retry.',
+      );
+    });
+    if (!mounted) return;
     final uid = _targetUid;
-    if (uid == null) {
-      if (mounted) setState(() => _loading = false);
+    if (uid == null || uid.isEmpty) {
+      _failDeviceLoad(generation, 'Sign in required',
+          'Sign in as the patient or their connected caregiver to view this dispenser.');
       return;
     }
     try {
-      final userDoc =
-          await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      final deviceId = userDoc.data()?['deviceId'] as String?;
+      final deviceId = await (widget.readDeviceId?.call(uid) ??
+          FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .get(const GetOptions(source: Source.server))
+              .then((doc) => doc.data()?['deviceId'] as String?));
+      if (!mounted || generation != _listenGeneration || _targetUid != uid) {
+        return;
+      }
       if (deviceId == null || deviceId.trim().isEmpty) {
-        if (mounted) {
-          setState(() {
-            _deviceId = null;
-            _deviceData = null;
-            _loading = false;
-          });
-        }
+        _loadTimer?.cancel();
+        setState(() => _loading = false);
         return;
       }
 
-      if (mounted) {
-        setState(() => _deviceId = deviceId);
-      }
-
-      // Realtime listener for live updates
-      _deviceSubscription = FirebaseFirestore.instance
-          .collection('devices')
-          .doc(deviceId)
-          .snapshots()
-          .listen((snapshot) {
-        if (mounted) {
-          setState(() {
-            _deviceData = snapshot.data();
-            _loading = false;
+      final cleanId = deviceId.trim();
+      setState(() => _deviceId = cleanId);
+      final stream = widget.watchDevice?.call(cleanId) ??
+          FirebaseFirestore.instance
+              .collection('devices')
+              .doc(cleanId)
+              .snapshots()
+              .map((doc) => doc.data());
+      final subscription = stream.listen(
+          (data) {
+            if (!mounted ||
+                generation != _listenGeneration ||
+                _targetUid != uid) {
+              return;
+            }
+            if (data == null) {
+              _failDeviceLoad(generation, 'Dispenser record not found',
+                  'The linked dispenser $cleanId has no device record. Check its connection or reconnect it to your patient account.');
+              return;
+            }
+            _loadTimer?.cancel();
+            setState(() {
+              _deviceData = data;
+              _loading = false;
+              _loadErrorTitle = null;
+              _loadErrorMessage = null;
+            });
+          },
+          onError: (Object error) => _handleDeviceLoadError(generation, error),
+          onDone: () {
+            if (mounted && generation == _listenGeneration) {
+              _failDeviceLoad(generation, 'Device updates disconnected',
+                  'Could not keep the device status connection open. Tap Retry to reconnect.');
+            }
           });
-        }
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || generation != _listenGeneration) {
+        await subscription.cancel();
+      } else {
+        _deviceSubscription = subscription;
+      }
+    } catch (error) {
+      _handleDeviceLoadError(generation, error);
     }
   }
 
+  void _handleDeviceLoadError(int generation, Object error) {
+    if (error is FirebaseException && error.code == 'permission-denied') {
+      _failDeviceLoad(generation, 'Device access unavailable',
+          'Sign in again and check that the patient has accepted your caregiver connection.');
+    } else if (error is FirebaseException && error.code == 'unauthenticated') {
+      _failDeviceLoad(generation, 'Sign in required',
+          'Sign in again to view your connected dispenser.');
+    } else {
+      _failDeviceLoad(generation, 'Could not load device status',
+          'Check your phone\'s internet connection, then tap Retry.');
+    }
+  }
+
+  void _failDeviceLoad(int generation, String title, String message) {
+    if (!mounted || generation != _listenGeneration) return;
+    _listenGeneration++;
+    _loadTimer?.cancel();
+    _deviceSubscription?.cancel();
+    _deviceSubscription = null;
+    setState(() {
+      _loading = false;
+      _deviceData = null;
+      _deviceId = null;
+      _loadErrorTitle = title;
+      _loadErrorMessage = message;
+    });
+  }
+
   Future<void> _refresh() async {
-    setState(() => _loading = true);
-    await _deviceSubscription?.cancel();
     await _listenToDevice();
   }
 
-  Future<void> _connectDeviceId(String deviceId) async {
+  Widget _buildDeviceLoadError(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded,
+                size: 48,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+            const SizedBox(height: 18),
+            Text(_loadErrorTitle!,
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Text(_loadErrorMessage ?? '',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, height: 1.5)),
+            const SizedBox(height: 22),
+            FilledButton.icon(
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
+              style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF00A36C)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _connectDeviceId(String deviceId, {String? pairingCode}) async {
+    if (pairingCode == null) {
+      _showManualDeviceConnectDialog(deviceId: deviceId);
+      return;
+    }
     final uid = _targetUid;
-    final userName = FirebaseAuth.instance.currentUser?.displayName ?? 'Patient';
-    if (uid == null) return;
+    if (uid == null || !mounted) return;
     setState(() => _loading = true);
     try {
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get(const GetOptions(source: Source.server))
+          .timeout(widget.loadTimeout);
+      if (!mounted || uid != _targetUid) return;
+      final userName = userDoc.data()?['name'] as String? ?? 'Patient';
       await _pairingService.linkDeviceToPatient(
         deviceId: deviceId,
         patientUid: uid,
         patientName: userName,
+        pairingCode: pairingCode,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -160,7 +298,7 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().replaceAll('Exception: ', '')),
+            content: Text(PairingService.describeDeviceConnectionError(e)),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -168,57 +306,11 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
     }
   }
 
-  void _showManualDeviceConnectDialog() {
-    final ctrl = TextEditingController(text: 'SD-');
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Enter Device Serial ID'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Enter the SmartDose hardware serial number (e.g. SD-0119) found on your dispenser unit.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: ctrl,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                hintText: 'e.g. SD-0119',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: Color(0xFF00A36C), width: 2),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF6B7280))),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final id = ctrl.text.trim();
-              if (id.isNotEmpty) {
-                Navigator.pop(ctx);
-                _connectDeviceId(id);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00A36C),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Connect', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
+  void _showManualDeviceConnectDialog({String? deviceId}) async {
+    final input = await requestDispenserCode(context, deviceId: deviceId);
+    if (input != null && mounted) {
+      await _connectDeviceId(input.deviceId, pairingCode: input.pin);
+    }
   }
 
   void _showDeviceQrModal() {
@@ -237,17 +329,26 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
             Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2)),
             ),
             const SizedBox(height: 20),
             Text(
               'SmartDose Device QR',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface),
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).colorScheme.onSurface),
             ),
             const SizedBox(height: 6),
             Text(
               'ID: $_deviceId',
-              style: const TextStyle(fontSize: 15, fontFamily: 'monospace', fontWeight: FontWeight.bold, color: Color(0xFF00A36C)),
+              style: const TextStyle(
+                  fontSize: 15,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF00A36C)),
             ),
             const SizedBox(height: 20),
             Container(
@@ -268,7 +369,12 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
             Text(
               'Scan this QR code with another SmartDose mobile app to establish connectivity.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65)),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.65)),
             ),
             const SizedBox(height: 20),
           ],
@@ -309,10 +415,13 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF132E23) : const Color(0xFFE6F7F0),
+                    color: isDark
+                        ? const Color(0xFF132E23)
+                        : const Color(0xFFE6F7F0),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(LucideIcons.router, color: emerald, size: 36),
+                  child:
+                      const Icon(LucideIcons.router, color: emerald, size: 36),
                 ),
                 const SizedBox(height: 18),
                 Text(
@@ -339,7 +448,9 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
                   onTap: () async {
                     await Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const ConnectPatientScreen()),
+                      MaterialPageRoute(
+                          builder: (_) =>
+                              ConnectPatientScreen(patientUid: _targetUid)),
                     );
                     _refresh();
                   },
@@ -382,26 +493,35 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
                   width: double.infinity,
                   height: 52,
                   child: OutlinedButton.icon(
-                    onPressed: _showManualDeviceConnectDialog,
-                    icon: const Icon(Icons.keyboard_outlined, color: emerald, size: 20),
+                    onPressed: () => _showManualDeviceConnectDialog(),
+                    icon: const Icon(Icons.keyboard_outlined,
+                        color: emerald, size: 20),
                     label: const Text(
                       'Enter Device Serial ID',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: emerald),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: emerald),
                     ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: emerald, width: 1.5),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(26)),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 // Quick Demo Connect
                 TextButton.icon(
-                  onPressed: () => _connectDeviceId('SD-0119'),
-                  icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFFF59E0B)),
+                  onPressed: () => _connectDeviceId('SD-0124'),
+                  icon: const Icon(Icons.bolt_rounded,
+                      size: 16, color: Color(0xFFF59E0B)),
                   label: const Text(
-                    'Quick-Connect Demo Unit (SD-0119)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFF59E0B)),
+                    'Connect dispenser SD-0124',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFF59E0B)),
                   ),
                 ),
               ],
@@ -416,7 +536,8 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
               color: cardBg,
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB),
+                color:
+                    isDark ? const Color(0xFF27272A) : const Color(0xFFE5E7EB),
               ),
             ),
             child: Column(
@@ -424,7 +545,8 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.info_outline_rounded, color: emerald, size: 20),
+                    const Icon(Icons.info_outline_rounded,
+                        color: emerald, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Where is the QR code?',
@@ -439,9 +561,10 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
                 const SizedBox(height: 10),
                 Text(
                   '1. Check the QR sticker on the base or rear of your SmartDose dispenser.\n'
-                  '2. The serial format is SD-XXXX (e.g. SD-0119).\n'
-                  '3. Ensure the ESP32 controller and Raspberry Pi edge hub are powered on and connected to Wi-Fi.',
-                  style: TextStyle(fontSize: 13, color: secondaryText, height: 1.5),
+                  '2. The serial format is SD-XXXX (e.g. SD-0124).\n'
+                  '3. Ensure the ESP32 controller is powered on and connected to a 2.4 GHz Wi-Fi network.',
+                  style: TextStyle(
+                      fontSize: 13, color: secondaryText, height: 1.5),
                 ),
               ],
             ),
@@ -460,26 +583,37 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
     final primaryText = theme.colorScheme.onSurface;
     final secondaryText = primaryText.withValues(alpha: 0.6);
 
-    final isOnline = _deviceData?['isOnline'] as bool? ?? true;
-    final battery = _deviceData?['batteryPercent'] as int? ?? 92;
-    final modelName =
-        _deviceData?['model'] as String? ?? 'SmartDose Dispenser Hub';
-    final firmware =
-        _deviceData?['firmwareVersion'] as String? ?? 'v2.4.1';
-    final ssid = _deviceData?['wifiSSID'] as String? ?? 'Home_WiFi_5G';
-    final rssi = _deviceData?['wifiRSSI'] as int? ?? -48;
+    final isOnline = HardwareService.isDeviceOnline(_deviceData);
+    final battery = (_deviceData?['batteryPercent'] as num?)?.toInt();
+    final modelName = _deviceData?['model'] as String? ?? 'SmartDose Dispenser';
+    final firmware = _deviceData?['firmwareVersion'] as String? ?? 'Unknown';
+    final ssid = _deviceData?['wifiSSID'] as String? ?? 'Unknown';
+    final rssi = (_deviceData?['wifiRSSI'] as num?)?.toInt();
     final lastSync = _deviceData?['lastSyncAt'] as Timestamp?;
     final syncStr = lastSync != null
         ? DateFormat('MMM d, hh:mm a').format(lastSync.toDate())
-        : 'Just now';
-    final ip = _deviceData?['ipAddress'] as String? ?? '192.168.1.142';
-    final compartments = _deviceData?['compartmentCount'] as int? ?? 10;
-    final uptime = _deviceData?['uptimeHours'] as int? ?? 142;
+        : 'No sync received';
+    final ip = _deviceData?['ipAddress'] as String? ?? 'Unknown';
+    final compartments = (_deviceData?['compartmentCount'] as num?)?.toInt();
+    final uptimeSec = (_deviceData?['uptimeSec'] as num?)?.toInt();
+    final uptime = uptimeSec == null ? null : uptimeSec ~/ 3600;
+    final syncedUtc =
+        (_deviceData?['offlineScheduleSyncedUtc'] as num?)?.toInt();
+    final cacheAge = syncedUtc != null &&
+            syncedUtc >= 1700000000 &&
+            syncedUtc <= 4294967295
+        ? DateTime.now().difference(
+            DateTime.fromMillisecondsSinceEpoch(syncedUtc * 1000, isUtc: true))
+        : null;
+    final offlineCacheFresh = _deviceData?['offlineScheduleReady'] == true &&
+        cacheAge != null &&
+        cacheAge >= const Duration(seconds: -30) &&
+        cacheAge <= const Duration(hours: 24);
 
-    String wifiStrength = 'Excellent';
-    IconData wifiIcon = Icons.wifi_rounded;
-    Color wifiColor = const Color(0xFF00A36C);
-    if (rssi != 0) {
+    String wifiStrength = 'Unknown';
+    IconData wifiIcon = Icons.wifi_off_rounded;
+    Color wifiColor = Colors.grey;
+    if (rssi != null) {
       if (rssi >= -50) {
         wifiStrength = 'Excellent';
         wifiIcon = Icons.wifi_rounded;
@@ -530,449 +664,343 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
       body: _loading
           ? const Center(
               child: CircularProgressIndicator(color: Color(0xFF00A36C)))
-          : (_deviceId == null || _deviceId!.trim().isEmpty)
-              ? _buildUnpairedState(context)
-              : RefreshIndicator(
-              onRefresh: _refresh,
-              color: const Color(0xFF00A36C),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ── Status Banner Card ─────────────────────────────
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: isOnline
-                              ? [
-                                  const Color(0xFF00A36C),
-                                  const Color(0xFF00C882)
-                                ]
-                              : [
-                                  const Color(0xFF475569),
-                                  const Color(0xFF64748B)
+          : _loadErrorTitle != null
+              ? _buildDeviceLoadError(context)
+              : (_deviceId == null || _deviceId!.trim().isEmpty)
+                  ? _buildUnpairedState(context)
+                  : RefreshIndicator(
+                      onRefresh: _refresh,
+                      color: const Color(0xFF00A36C),
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // ── Status Banner Card ─────────────────────────────
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(22),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: isOnline
+                                      ? [
+                                          const Color(0xFF00A36C),
+                                          const Color(0xFF00C882)
+                                        ]
+                                      : [
+                                          const Color(0xFF475569),
+                                          const Color(0xFF64748B)
+                                        ],
+                                ),
+                                borderRadius: BorderRadius.circular(28),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (isOnline
+                                            ? const Color(0xFF00A36C)
+                                            : const Color(0xFF475569))
+                                        .withValues(alpha: 0.3),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 6),
+                                  ),
                                 ],
-                        ),
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                            color: (isOnline
-                                    ? const Color(0xFF00A36C)
-                                    : const Color(0xFF475569))
-                                .withValues(alpha: 0.3),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(LucideIcons.cpu,
-                                    color: Colors.white, size: 26),
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(modelName,
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold)),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _deviceId != null
-                                          ? 'ID: ${_deviceId!.substring(0, _deviceId!.length > 8 ? 8 : _deviceId!.length).toUpperCase()}'
-                                          : 'Raspberry Pi Hub',
-                                      style: const TextStyle(
-                                          color: Colors.white70, fontSize: 13),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // Online/Offline Pill Badge
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: isOnline
-                                            ? Colors.greenAccent
-                                            : Colors.white54,
-                                        shape: BoxShape.circle,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 50,
+                                        height: 50,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.2),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(LucideIcons.cpu,
+                                            color: Colors.white, size: 26),
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isOnline ? 'Online' : 'Offline',
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-                          // Stats row
-                          Row(
-                            children: [
-                              _statItem(Icons.battery_full_rounded, '$battery%', 'Battery', Colors.white),
-                              _vDivider(),
-                              _statItem(wifiIcon, wifiStrength, 'Signal', Colors.white),
-                              _vDivider(),
-                              _statItem(LucideIcons.box, '$compartments', 'Slots', Colors.white),
-                              _vDivider(),
-                              _statItem(Icons.access_time_rounded, '${uptime}h', 'Uptime', Colors.white),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // ── Hardware & System Info ─────────────────────────────
-                    Text('Hardware & System',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: primaryText)),
-                    const SizedBox(height: 12),
-                    _cardWrapper(cardBg, isDark, [
-                      _rowTile(
-                        icon: LucideIcons.cpu,
-                        label: 'Main Controller',
-                        value: 'ESP32 Dual-Core',
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: true,
-                      ),
-                      _rowTile(
-                        icon: LucideIcons.box,
-                        label: 'System Host',
-                        value: 'Raspberry Pi 4B',
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: true,
-                      ),
-                      _rowTile(
-                        icon: Icons.system_update_rounded,
-                        label: 'Firmware Version',
-                        value: firmware,
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: false,
-                      ),
-                    ]),
-
-                    const SizedBox(height: 24),
-
-                    // ── Network Details ───────────────────────────────────
-                    Text('Network Details',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: primaryText)),
-                    const SizedBox(height: 12),
-                    _cardWrapper(cardBg, isDark, [
-                      _rowTile(
-                        icon: Icons.wifi_rounded,
-                        label: 'Wi-Fi Network',
-                        value: ssid,
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: true,
-                      ),
-                      _rowTile(
-                        icon: wifiIcon,
-                        label: 'Signal Quality',
-                        value: '$wifiStrength ($rssi dBm)',
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        valueColor: wifiColor,
-                        showDivider: true,
-                      ),
-                      _rowTile(
-                        icon: Icons.lan_outlined,
-                        label: 'IP Address',
-                        value: ip,
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: true,
-                      ),
-                      _rowTile(
-                        icon: Icons.sync_rounded,
-                        label: 'Last Synced',
-                        value: syncStr,
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: false,
-                      ),
-                    ]),
-
-                    const SizedBox(height: 24),
-
-                    // ── ESP32 Servo Motor Control & Calibration ─────────────────
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('ESP32 Servo Motor Control',
-                            style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: primaryText)),
-                        if (_sendingServo)
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF00A36C),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black
-                                .withValues(alpha: isDark ? 0.18 : 0.03),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF1E2D25)
-                                      : const Color(0xFFE8F8F0),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(LucideIcons.rotateCw,
-                                    color: Color(0xFF00A36C), size: 22),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Target Angle: ${_targetServoAngle.toInt()}°',
-                                        style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            color: primaryText)),
-                                    const SizedBox(height: 2),
-                                    Text('Realtime Database path: /hardware/servo1',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color: secondaryText)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          SliderTheme(
-                            data: SliderThemeData(
-                              activeTrackColor: const Color(0xFF00A36C),
-                              inactiveTrackColor: isDark
-                                  ? Colors.grey.shade800
-                                  : Colors.grey.shade200,
-                              thumbColor: const Color(0xFF00A36C),
-                              overlayColor:
-                                  const Color(0xFF00A36C).withValues(alpha: 0.2),
-                              trackHeight: 6,
-                            ),
-                            child: Slider(
-                              value: _targetServoAngle.toDouble(),
-                              min: 0,
-                              max: 180,
-                              divisions: 36,
-                              label: '${_targetServoAngle.toInt()}°',
-                              onChanged: (val) {
-                                setState(() => _targetServoAngle = val.round());
-                              },
-                              onChangeEnd: (val) {
-                                _sendServoCommand(val.round());
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [0, 45, 90, 135, 180].map((angle) {
-                              final isSelected = _targetServoAngle == angle;
-                              return OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 8),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  backgroundColor: isSelected
-                                      ? const Color(0xFF00A36C)
-                                      : Colors.transparent,
-                                  side: BorderSide(
-                                    color: isSelected
-                                        ? const Color(0xFF00A36C)
-                                        : (isDark
-                                            ? Colors.grey.shade800
-                                            : Colors.grey.shade300),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(modelName,
+                                                style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 18,
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              _deviceId != null
+                                                  ? 'ID: ${_deviceId!.substring(0, _deviceId!.length > 8 ? 8 : _deviceId!.length).toUpperCase()}'
+                                                  : 'Raspberry Pi Hub',
+                                              style: const TextStyle(
+                                                  color: Colors.white70,
+                                                  fontSize: 13),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      // Online/Offline Pill Badge
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.2),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 8,
+                                              height: 8,
+                                              decoration: BoxDecoration(
+                                                color: isOnline
+                                                    ? Colors.greenAccent
+                                                    : Colors.white54,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              isOnline ? 'Online' : 'Offline',
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                ),
-                                onPressed: () => _sendServoCommand(angle),
-                                child: Text(
-                                  '$angle°',
-                                  style: TextStyle(
-                                    fontSize: 12,
+                                  const SizedBox(height: 20),
+                                  // Stats row
+                                  Row(
+                                    children: [
+                                      _statItem(
+                                          Icons.battery_full_rounded,
+                                          battery == null ? '--' : '$battery%',
+                                          'Battery',
+                                          Colors.white),
+                                      _vDivider(),
+                                      _statItem(wifiIcon, wifiStrength,
+                                          'Signal', Colors.white),
+                                      _vDivider(),
+                                      _statItem(
+                                          LucideIcons.box,
+                                          compartments?.toString() ?? '--',
+                                          'Slots',
+                                          Colors.white),
+                                      _vDivider(),
+                                      _statItem(
+                                          Icons.access_time_rounded,
+                                          uptime == null ? '--' : '${uptime}h',
+                                          'Uptime',
+                                          Colors.white),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            const SizedBox(height: 24),
+
+                            // ── Hardware & System Info ─────────────────────────────
+                            Text('Hardware & System',
+                                style: TextStyle(
+                                    fontSize: 18,
                                     fontWeight: FontWeight.bold,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : primaryText,
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ],
+                                    color: primaryText)),
+                            const SizedBox(height: 12),
+                            _cardWrapper(cardBg, isDark, [
+                              _rowTile(
+                                icon: LucideIcons.cpu,
+                                label: 'Main Controller',
+                                value: 'ESP32 Dual-Core',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: LucideIcons.box,
+                                label: 'System Host',
+                                value: 'ESP32 Wi-Fi',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.system_update_rounded,
+                                label: 'Firmware Version',
+                                value: firmware,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.schedule,
+                                label: 'Offline schedules',
+                                value: offlineCacheFresh
+                                    ? '${_deviceData?['offlineScheduleCount'] ?? 0} cached; up to 24h from sync'
+                                    : 'Not ready; update firmware and sync',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.pause_circle_outline,
+                                label: 'Automatic dosing',
+                                value: _deviceData?['autoDispensePaused'] ==
+                                        true
+                                    ? 'Paused; inspect the last dose and dispenser'
+                                    : 'No safety hold reported',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.sms_outlined,
+                                label: 'Cellular SMS',
+                                value: switch (
+                                    _deviceData?['offlineSmsOutcome']) {
+                                  'sent' => 'Accepted by modem',
+                                  'failed' => 'Failed',
+                                  'unknown' =>
+                                    'Outcome unknown; do not resend blindly',
+                                  'pending' => 'Pending',
+                                  _ => 'No offline SMS outcome reported',
+                                },
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.contact_phone_outlined,
+                                label: 'Offline SMS contacts',
+                                value: _deviceData?['smsContactsReady'] == true
+                                    ? '${_deviceData?['smsContactCount'] ?? 0} cached; valid up to 24h from sync'
+                                    : _deviceData?['smsAlertsEnabled'] == false
+                                        ? 'SMS disabled or contacts not synced'
+                                        : 'Sync emergency contacts while online',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: false,
+                              ),
+                            ]),
+
+                            const SizedBox(height: 24),
+
+                            // ── Network Details ───────────────────────────────────
+                            Text('Network Details',
+                                style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryText)),
+                            const SizedBox(height: 12),
+                            _cardWrapper(cardBg, isDark, [
+                              _rowTile(
+                                icon: Icons.wifi_rounded,
+                                label: 'Wi-Fi Network',
+                                value: ssid,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: wifiIcon,
+                                label: 'Signal Quality',
+                                value: rssi == null
+                                    ? 'Unknown'
+                                    : '$wifiStrength ($rssi dBm)',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                valueColor: wifiColor,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.lan_outlined,
+                                label: 'IP Address',
+                                value: ip,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                              ),
+                              _rowTile(
+                                icon: Icons.sync_rounded,
+                                label: 'Last Synced',
+                                value: syncStr,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: false,
+                              ),
+                            ]),
+
+                            const SizedBox(height: 24),
+
+                            // ── Quick Controls ───────────────────────────────────
+                            Text('Device Controls',
+                                style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryText)),
+                            const SizedBox(height: 12),
+                            _cardWrapper(cardBg, isDark, [
+                              _actionTile(
+                                icon: Icons.sync_rounded,
+                                title: 'Force Sync Data',
+                                subtitle:
+                                    'Request immediate status sync from dispenser',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                                onTap: _sendingControl
+                                    ? null
+                                    : () => _sendDeviceCommand('sync'),
+                              ),
+                              _actionTile(
+                                icon: Icons.restart_alt_rounded,
+                                title: 'Restart System',
+                                subtitle:
+                                    'Soft restart ESP32 dispenser controller',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: true,
+                                onTap: _sendingControl
+                                    ? null
+                                    : () => _sendDeviceCommand('restart'),
+                              ),
+                              _actionTile(
+                                icon: Icons.link_off_rounded,
+                                title: 'Unpair Device',
+                                subtitle: 'Disconnect this SmartDose unit',
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                showDivider: false,
+                                isDestructive: true,
+                                onTap: () => _confirmUnpair(),
+                              ),
+                            ]),
+
+                            const SizedBox(height: 30),
+                          ],
+                        ),
                       ),
                     ),
-
-                    const SizedBox(height: 24),
-
-                    // ── Quick Controls ───────────────────────────────────
-                    Text('Device Controls',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: primaryText)),
-                    const SizedBox(height: 12),
-                    _cardWrapper(cardBg, isDark, [
-                      _actionTile(
-                        icon: Icons.sync_rounded,
-                        title: 'Force Sync Data',
-                        subtitle: 'Request immediate status sync from dispenser',
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: true,
-                        onTap: () async {
-                          if (_deviceId != null) {
-                            await FirebaseFirestore.instance
-                                .collection('devices')
-                                .doc(_deviceId)
-                                .update({
-                              'forceSync': true,
-                              'lastSyncAt': FieldValue.serverTimestamp(),
-                            });
-                          }
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content:
-                                    const Text('Force sync command sent to dispenser'),
-                                backgroundColor: const Color(0xFF00A36C),
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16)),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      _actionTile(
-                        icon: Icons.restart_alt_rounded,
-                        title: 'Restart System',
-                        subtitle: 'Soft restart ESP32 dispenser controller',
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: true,
-                        onTap: () async {
-                          if (_deviceId != null) {
-                            await FirebaseFirestore.instance
-                                .collection('devices')
-                                .doc(_deviceId)
-                                .update({'restartRequested': true});
-                          }
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content:
-                                    const Text('Restart command sent to dispenser'),
-                                backgroundColor: const Color(0xFF00A36C),
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16)),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      _actionTile(
-                        icon: Icons.link_off_rounded,
-                        title: 'Unpair Device',
-                        subtitle: 'Disconnect this SmartDose unit',
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        showDivider: false,
-                        isDestructive: true,
-                        onTap: () => _confirmUnpair(context),
-                      ),
-                    ]),
-
-                    const SizedBox(height: 30),
-                  ],
-                ),
-              ),
-            ),
     );
   }
 
-  Widget _statItem(
-      IconData icon, String value, String label, Color color) {
+  Widget _statItem(IconData icon, String value, String label, Color color) {
     return Expanded(
       child: Column(
         children: [
@@ -1033,7 +1061,9 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E2D25) : const Color(0xFFE8F8F0),
+                  color: isDark
+                      ? const Color(0xFF1E2D25)
+                      : const Color(0xFFE8F8F0),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, color: const Color(0xFF00A36C), size: 20),
@@ -1080,7 +1110,7 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
     required Color secondaryText,
     required bool showDivider,
     bool isDestructive = false,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final iconColor =
@@ -1101,7 +1131,8 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+                  decoration:
+                      BoxDecoration(color: iconBg, shape: BoxShape.circle),
                   child: Icon(icon, color: iconColor, size: 20),
                 ),
                 const SizedBox(width: 14),
@@ -1138,9 +1169,9 @@ class _DeviceConnectedScreenState extends State<DeviceConnectedScreen> {
     );
   }
 
-  void _confirmUnpair(BuildContext context) {
-    final cardBg =
-        Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface;
+  void _confirmUnpair() {
+    final cardBg = Theme.of(context).cardTheme.color ??
+        Theme.of(context).colorScheme.surface;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(

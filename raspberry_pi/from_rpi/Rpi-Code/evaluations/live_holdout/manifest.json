@@ -1,0 +1,13 @@
+{
+  "purpose": "Fresh camera tests, excluded from training and validation",
+  "images": {
+    "held_pill.jpg": {
+      "pill_count": 1,
+      "source": "evaluations/live_test_capture/pill/20261017T084414Z_b557cedf/0001.jpg"
+    },
+    "no_pill.jpg": {
+      "pill_count": 0,
+      "source": "evaluations/live_background.jpg"
+    }
+  }
+}

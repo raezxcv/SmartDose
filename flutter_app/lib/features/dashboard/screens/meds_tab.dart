@@ -6,12 +6,19 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'alerts_tab.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
+import 'package:smartdose/services/compartment_paths.dart';
+import 'package:smartdose/services/hardware_service.dart';
+import '../widgets/standby_control.dart';
 
 class PatientMedsTab extends StatefulWidget {
   final bool isCaregiver;
   final String? patientUid;
   final String initialSection;
   final bool isStandalone;
+  final FirebaseFirestore? firestore;
+  final String? Function()? currentUserUid;
+  final Duration loadTimeout;
+  final HardwareService? hardwareService;
 
   const PatientMedsTab({
     super.key,
@@ -19,6 +26,10 @@ class PatientMedsTab extends StatefulWidget {
     this.patientUid,
     this.initialSection = 'schedule',
     this.isStandalone = false,
+    this.firestore,
+    this.currentUserUid,
+    this.loadTimeout = const Duration(seconds: 12),
+    this.hardwareService,
   });
 
   @override
@@ -32,14 +43,28 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
 
   // Linked device ID — fetched from users/{uid}.deviceId on init
   String? _linkedDeviceId;
+  bool _resolvingDevice = true;
+  int _scopeGeneration = 0;
 
   Stream<QuerySnapshot<Map<String, dynamic>>>? _schedulesStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _compartmentsStream;
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _deviceStatusStream;
+  Timer? _deviceStatusTimer;
+  bool _resumingSchedules = false;
   StreamSubscription? _compartmentSub;
   bool _isInventoryLoaded = false;
+  Object? _inventoryLoadError;
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _latestCompartmentDocs = [];
 
-  String? get _uid => widget.patientUid ?? FirebaseAuth.instance.currentUser?.uid;
+  FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
+  String? get _uid {
+    final patient = widget.patientUid?.trim();
+    if (patient != null && patient.isNotEmpty) return patient;
+    if (widget.isCaregiver) return null;
+    return widget.currentUserUid != null
+        ? widget.currentUserUid!()
+        : FirebaseAuth.instance.currentUser?.uid;
+  }
 
   @override
   void initState() {
@@ -47,11 +72,16 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     _selectedSection = widget.initialSection;
     _generateWeekDays();
     _initStreams();
+    _deviceStatusTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _selectedSection == 'schedule') setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _scopeGeneration++;
     _compartmentSub?.cancel();
+    _deviceStatusTimer?.cancel();
     super.dispose();
   }
 
@@ -68,71 +98,352 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
 
   // ── Resolve which deviceId this patient is connected to, then start streams
   void _initStreams() {
+    final generation = ++_scopeGeneration;
     final uid = _uid;
+    _linkedDeviceId = null;
+    _latestCompartmentDocs = [];
+    _isInventoryLoaded = false;
+    _inventoryLoadError = null;
+    _resolvingDevice = uid != null && uid.isNotEmpty;
+    _compartmentsStream = null;
+    _schedulesStream = null;
+    _deviceStatusStream = null;
+    _compartmentSub?.cancel();
     if (uid == null || uid.isEmpty) {
       _schedulesStream = null;
-      _compartmentsStream = null;
-      _compartmentSub?.cancel();
       return;
     }
 
-    _schedulesStream = FirebaseFirestore.instance
-        .collection('schedules')
-        .where('patientUid', isEqualTo: uid)
-        .snapshots();
-
-    // Fetch deviceId from users/{uid} first, then subscribe to compartments
-    // by deviceId so ALL accounts connected to the same dispenser see all 10 slots.
-    FirebaseFirestore.instance
+    _db
         .collection('users')
         .doc(uid)
-        .get()
+        .get(const GetOptions(source: Source.server))
+        .timeout(widget.loadTimeout)
         .then((userDoc) {
+      if (!mounted || generation != _scopeGeneration || _uid != uid) return;
       final deviceId = (userDoc.data()?['deviceId'] as String? ?? '').trim();
-      if (!mounted) return;
-      setState(() => _linkedDeviceId = deviceId.isNotEmpty ? deviceId : null);
-      _subscribeToCompartments(uid, deviceId);
-    }).catchError((_) {
-      if (mounted) _subscribeToCompartments(uid, '');
+      setState(() {
+        _linkedDeviceId = deviceId.isNotEmpty ? deviceId : null;
+        _resolvingDevice = false;
+        if (deviceId.isNotEmpty) {
+          _deviceStatusStream =
+              _db.collection('devices').doc(deviceId).snapshots();
+          _schedulesStream = _withInitialDeadline(_db
+              .collection('schedules')
+              .where('patientUid', isEqualTo: uid)
+              .where('deviceId', isEqualTo: deviceId)
+              .snapshots());
+          _subscribeToCompartments(uid, deviceId, generation);
+        }
+      });
+    }).catchError((Object error) {
+      if (!mounted || generation != _scopeGeneration || _uid != uid) return;
+      setState(() {
+        _resolvingDevice = false;
+        _inventoryLoadError = error;
+        _schedulesStream =
+            Stream<QuerySnapshot<Map<String, dynamic>>>.multi((sink) {
+          sink.addError(error);
+          sink.close();
+        });
+      });
     });
   }
 
-  // Subscribe to compartments: prefer deviceId-based query, fallback to patientUid
-  void _subscribeToCompartments(String uid, String deviceId) {
-    _compartmentSub?.cancel();
-
-    final query = deviceId.isNotEmpty
-        ? FirebaseFirestore.instance
-            .collection('compartments')
-            .where('deviceId', isEqualTo: deviceId)
-            .orderBy('compartmentNumber')
-        : FirebaseFirestore.instance
-            .collection('compartments')
-            .where('patientUid', isEqualTo: uid)
-            .orderBy('compartmentNumber');
-
-    _compartmentsStream = query.snapshots().handleError((err) {
-      debugPrint('Compartments stream error: $err');
+  // A live stream can remain silent while offline. Bound only its first result;
+  // healthy subscriptions may legitimately have no further changes for hours.
+  Stream<QuerySnapshot<Map<String, dynamic>>> _withInitialDeadline(
+      Stream<QuerySnapshot<Map<String, dynamic>>> source) {
+    return Stream<QuerySnapshot<Map<String, dynamic>>>.multi((sink) {
+      var receivedResult = false;
+      final timer = Timer(widget.loadTimeout, () {
+        if (!receivedResult) {
+          sink.addError(TimeoutException('The initial data load timed out.'));
+        }
+      });
+      final subscription = source.listen((snapshot) {
+        receivedResult = true;
+        timer.cancel();
+        sink.add(snapshot);
+      }, onError: (Object error, StackTrace stack) {
+        receivedResult = true;
+        timer.cancel();
+        sink.addError(error, stack);
+      }, onDone: () {
+        timer.cancel();
+        if (!receivedResult) {
+          sink.addError(
+              StateError('The data connection closed before loading.'));
+        }
+        sink.close();
+      });
+      sink.onCancel = () {
+        timer.cancel();
+        unawaited(subscription.cancel());
+      };
     });
+  }
 
+  void _subscribeToCompartments(String uid, String deviceId, int generation) {
+    if (_uid != uid || generation != _scopeGeneration) return;
+    _compartmentSub?.cancel();
+    _compartmentsStream = _withInitialDeadline(_db
+        .collection('compartments')
+        .where('deviceId', isEqualTo: deviceId)
+        .where('patientUid', isEqualTo: uid)
+        .snapshots());
     _compartmentSub = _compartmentsStream!.listen((snap) {
-      if (mounted) {
+      if (mounted && _uid == uid && generation == _scopeGeneration) {
         setState(() {
-          _latestCompartmentDocs = snap.docs;
+          _latestCompartmentDocs = _currentDeviceCompartments(snap.docs);
           _isInventoryLoaded = true;
+          _inventoryLoadError = null;
         });
       }
-    }, onError: (err) {
-      debugPrint('Compartments listener error: $err');
+    }, onError: (Object error) {
+      if (mounted && _uid == uid && generation == _scopeGeneration) {
+        setState(() {
+          _latestCompartmentDocs = [];
+          _isInventoryLoaded = false;
+          _inventoryLoadError = error;
+        });
+      }
     });
+  }
+
+  int? _compartmentNumber(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final raw = doc.data()['compartmentNumber'];
+    final number = raw is num ? raw.toInt() : int.tryParse('$raw');
+    final suffix = RegExp(r'(?:^comp_|_comp_)([0-9]+)$').firstMatch(doc.id);
+    final slot = number ?? int.tryParse(suffix?.group(1) ?? '');
+    return slot != null && slot >= 1 && slot <= 10 ? slot : null;
+  }
+
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _currentDeviceCompartments(
+      Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> documents) {
+    final uid = _uid;
+    final deviceId = _linkedDeviceId;
+    if (uid == null || deviceId == null) return [];
+    final bySlot = <int, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final doc in documents) {
+      final data = doc.data();
+      if (data['patientUid'] != uid || data['deviceId'] != deviceId) continue;
+      final slot = _compartmentNumber(doc);
+      if (slot == null) continue;
+      final previous = bySlot[slot];
+      if (previous == null || doc.id == compartmentDocumentId(deviceId, slot)) {
+        bySlot[slot] = doc;
+      }
+    }
+    final slots = bySlot.keys.toList()..sort();
+    return slots.map((slot) => bySlot[slot]!).toList();
+  }
+
+  Widget _buildDataError(String title, Object? error) {
+    final message = error is FirebaseException &&
+            error.code == 'permission-denied'
+        ? 'Check that your patient has approved your connection and linked this dispenser.'
+        : 'Check your internet connection, then try again.';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(children: [
+        const Icon(Icons.cloud_off_outlined, size: 40, color: Colors.grey),
+        const SizedBox(height: 12),
+        Text(title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        FilledButton(
+            onPressed: () => setState(_initStreams),
+            child: const Text('Retry')),
+      ]),
+    );
+  }
+
+  Widget _buildDataLoading() => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 60),
+        child: Center(child: SmartDoseLoading(size: 80)),
+      );
+
+  Widget _buildConnectionNotice() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Text(
+          _uid == null
+              ? 'Connect to a patient first to manage their medication schedule and pill inventory.'
+              : 'Connect your patient\'s dispenser first to view its medication schedule and pill inventory.',
+          textAlign: TextAlign.center,
+        ),
+      );
+
+  Future<void> _resumeSchedules() async {
+    final deviceId = _linkedDeviceId;
+    final uid = _uid;
+    if (deviceId == null || uid == null || _resumingSchedules) return;
+    var inspected = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Resume automatic dispensing?'),
+          content: SingleChildScrollView(
+              child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                  'A scheduled dose due now may dispense immediately after resuming. A dose up to 4 minutes late may still dispense; older missed doses are not replayed. Check dosing instructions before continuing.'),
+              CheckboxListTile(
+                value: inspected,
+                onChanged: (value) =>
+                    setDialogState(() => inspected = value == true),
+                title: const Text(
+                    'I checked the tray, dispenser and previous dose outcome.'),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ],
+          )),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed:
+                  inspected ? () => Navigator.pop(dialogContext, true) : null,
+              child: const Text('Confirm resume'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true ||
+        !mounted ||
+        _uid != uid ||
+        _linkedDeviceId != deviceId) {
+      return;
+    }
+    setState(() => _resumingSchedules = true);
+    try {
+      await (widget.hardwareService ?? HardwareService.instance).sendCommand(
+          deviceId: deviceId,
+          expectedPatientUid: uid,
+          type: 'resume_schedules');
+      if (mounted && _uid == uid && _linkedDeviceId == deviceId) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Resume acknowledged by the dispenser. Check its next status update.')));
+      }
+    } on HardwareCommandException catch (error) {
+      if (mounted && _uid == uid && _linkedDeviceId == deviceId) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _resumingSchedules = false);
+    }
+  }
+
+  Widget _buildScheduleSafetyNotice() {
+    final stream = _deviceStatusStream;
+    if (stream == null) return const SizedBox.shrink();
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        final device = snapshot.data?.data();
+        final verifiedOwner = device?['patientUid'] == _uid;
+        final live = verifiedOwner && HardwareService.isDeviceOnline(device);
+        final pauseReported = device?['autoDispensePaused'] is bool;
+        final paused = device?['autoDispensePaused'] == true;
+        if (live && pauseReported &&
+            StandbyView.supportsFirmware(device?['firmwareVersion'])) {
+          final fresh = StandbyView.espReportFresh(device, DateTime.now());
+          final known = device?['standbyEspStateKnown'] == true;
+          final active = device?['standbyEspActive'];
+          final desired = device?['standbyRequested'];
+          final requestId = device?['standbyRequestId'];
+          final espId = device?['standbyEspRequestId'];
+          String? title;
+          String? detail;
+          if (!fresh || !known || active is! bool || desired is! bool ||
+              requestId is! String || requestId.isEmpty || espId is! String) {
+            title = 'Sleep Mode status unavailable';
+            detail = 'The dispenser may be waiting for its online safety check. Check Sleep Mode in Profile before relying on scheduled dispensing.';
+          } else if (active) {
+            title = 'Sleep Mode is on';
+            detail = 'Scheduled dispensing is paused while the dispenser is in Sleep Mode. Wake the dispenser before dispensing.';
+          } else if (espId != requestId || active != desired) {
+            title = desired ? 'Sleep requested' : 'Wake requested';
+            detail = desired
+                ? 'Scheduled doses may still run until the dispenser confirms Sleep Mode.'
+                : 'The dispenser is confirming the wake request. Check its status before relying on scheduled dispensing.';
+          }
+          if (title != null) {
+            return Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(detail!),
+                    if (paused) ...[
+                      const SizedBox(height: 8),
+                      const Text('Automatic dispensing is paused', style: TextStyle(fontWeight: FontWeight.bold)),
+                      const Text('The separate safety pause remains active. Wake the dispenser and inspect it before reviewing that pause.'),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }
+        }
+        if (live && pauseReported && !paused) return const SizedBox.shrink();
+        return Card(
+          color: Theme.of(context).colorScheme.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  live && paused
+                      ? 'Automatic dispensing is paused'
+                      : 'Dispenser status unavailable',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(live && paused
+                  ? 'Please inspect the last dose and the dispenser before resuming.'
+                  : 'The current scheduling status is unknown. Check the dispenser and its connection.'),
+              if (live &&
+                  paused &&
+                  !HardwareService.supportsScheduleResume(
+                      device?['firmwareVersion']))
+                const Text(
+                    'Update the dispenser firmware to v3.4.29 or newer to resume from the app.'),
+              if (live &&
+                  paused &&
+                  HardwareService.supportsScheduleResume(
+                      device?['firmwareVersion']))
+                TextButton(
+                  onPressed: _resumingSchedules ? null : _resumeSchedules,
+                  child: Text(_resumingSchedules
+                      ? 'Waiting for dispenser…'
+                      : 'Review and resume'),
+                ),
+            ]),
+          ),
+        );
+      },
+    );
   }
 
   void _generateWeekDays() {
     final now = DateTime.now();
     final monday = now.subtract(Duration(days: now.weekday - 1));
     _weekDays = List.generate(7, (i) => monday.add(Duration(days: i)));
-    final todayIndex = _weekDays.indexWhere((d) =>
-        d.year == now.year && d.month == now.month && d.day == now.day);
+    final todayIndex = _weekDays.indexWhere(
+        (d) => d.year == now.year && d.month == now.month && d.day == now.day);
     if (todayIndex != -1) _selectedDateIndex = todayIndex;
   }
 
@@ -142,38 +453,60 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   // Medication Schedule Setup (Workflow Step 2: From Configured Inventory)
   // ─────────────────────────────────────────────────────────────────────────
 
-  Future<void> _showMedicationSheet({DocumentSnapshot<Map<String, dynamic>>? editDoc}) async {
+  Future<void> _showMedicationSheet(
+      {DocumentSnapshot<Map<String, dynamic>>? editDoc}) async {
     final isEditing = editDoc != null;
     final editData = editDoc?.data();
     final uid = _uid;
+    final deviceId = _linkedDeviceId;
+    final generation = _scopeGeneration;
+    if (!widget.isCaregiver ||
+        uid == null ||
+        deviceId == null ||
+        _resolvingDevice) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'Connect your patient\'s dispenser and wait for its inventory to load first.'),
+      ));
+      return;
+    }
 
-    List<QueryDocumentSnapshot<Map<String, dynamic>>> comps = _latestCompartmentDocs;
-    if (comps.isEmpty && !_isInventoryLoaded && uid != null) {
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> comps =
+        _latestCompartmentDocs;
+    if (comps.isEmpty && !_isInventoryLoaded) {
       try {
-        final snap = await FirebaseFirestore.instance
+        final snap = await _db
             .collection('compartments')
             .where('patientUid', isEqualTo: uid)
-            .get();
-        comps = snap.docs;
+            .where('deviceId', isEqualTo: deviceId)
+            .get(const GetOptions(source: Source.server))
+            .timeout(widget.loadTimeout);
+        if (!mounted || generation != _scopeGeneration || _uid != uid) return;
+        comps = _currentDeviceCompartments(snap.docs);
         if (mounted) {
           setState(() {
             _latestCompartmentDocs = comps;
             _isInventoryLoaded = true;
+            _inventoryLoadError = null;
           });
         }
       } catch (e) {
-        debugPrint('Error loading compartments before sheet: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Could not load this dispenser\'s inventory. Open Pill Inventory and tap Retry.'),
+          ));
+        }
         return;
       }
     }
 
     // Filter only occupied/configured compartments from Pill Inventory
-    // A compartment is configured if medicationName is not empty OR stockCount > 0
+    // Stock alone does not identify a medication that can be scheduled.
     final availableComps = comps.where((doc) {
       final data = doc.data();
       final name = (data['medicationName'] as String? ?? '').trim();
-      final stock = (data['stockCount'] as num?)?.toInt() ?? 0;
-      return name.isNotEmpty || stock > 0;
+      return name.isNotEmpty;
     }).toList();
 
     // Show modal ONLY when ALL pill compartments are empty AND no medication is assigned
@@ -182,14 +515,17 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
           title: const Row(
             children: [
               Icon(Icons.inventory_2_outlined, color: Color(0xFFF59E0B)),
               SizedBox(width: 10),
               Expanded(
-                child: Text('Inventory Setup Needed', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                child: Text('Inventory Setup Needed',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -211,18 +547,22 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                  child: const Text('Cancel',
+                      style: TextStyle(color: Colors.grey)),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF00A36C),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
                   ),
                   onPressed: () {
                     Navigator.pop(ctx);
                     setState(() => _selectedSection = 'inventory');
                   },
-                  child: const Text('Go to Pill Inventory', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text('Go to Pill Inventory',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -233,17 +573,18 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     }
 
     // Determine initial selection
-    QueryDocumentSnapshot<Map<String, dynamic>> selectedCompDoc = availableComps.first;
+    QueryDocumentSnapshot<Map<String, dynamic>> selectedCompDoc =
+        availableComps.first;
     if (isEditing && editData?['compCode'] != null) {
       final existingCode = editData!['compCode'] as String;
       final match = availableComps.where((c) {
-        final cNum = c.data()['compartmentNumber'] ?? c.id.replaceAll(RegExp(r'\D'), '');
+        final cNum = _compartmentNumber(c);
         return 'C$cNum' == existingCode || c.data()['compCode'] == existingCode;
       }).firstOrNull;
       if (match != null) selectedCompDoc = match;
     }
 
-    String selectedCompCode = 'C${selectedCompDoc.data()['compartmentNumber'] ?? selectedCompDoc.id.replaceAll(RegExp(r'\D'), '')}';
+    String selectedCompCode = 'C${_compartmentNumber(selectedCompDoc)}';
     String medName = selectedCompDoc.data()['medicationName'] ?? '';
     String dosage = selectedCompDoc.data()['dosage'] ?? '1 tablet';
 
@@ -263,6 +604,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final primaryTextColor = Theme.of(context).colorScheme.onSurface;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.65);
     bool isSaving = false;
+    final newScheduleReference =
+        isEditing ? null : _db.collection('schedules').doc();
 
     showModalBottomSheet(
       context: context,
@@ -270,7 +613,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Container(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          padding: EdgeInsets.fromLTRB(
+              24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
           decoration: BoxDecoration(
             color: cardBgColor,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -285,32 +629,44 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   children: [
                     Text(
                       isEditing ? 'Edit Schedule' : 'Schedule Medication',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: primaryTextColor),
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: primaryTextColor),
                     ),
                     if (isEditing)
                       IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444)),
+                        icon: const Icon(Icons.delete_outline_rounded,
+                            color: Color(0xFFEF4444)),
                         tooltip: 'Delete Schedule',
                         onPressed: () async {
                           final confirm = await showDialog<bool>(
                             context: ctx,
                             builder: (dialogCtx) => AlertDialog(
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20)),
                               title: const Text('Delete Schedule?'),
-                              content: Text('Remove $medName from this schedule?'),
+                              content:
+                                  Text('Remove $medName from this schedule?'),
                               actions: [
-                                TextButton(onPressed: () => Navigator.pop(dialogCtx, false), child: const Text('Cancel')),
+                                TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogCtx, false),
+                                    child: const Text('Cancel')),
                                 ElevatedButton(
-                                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
-                                  onPressed: () => Navigator.pop(dialogCtx, true),
-                                  child: const Text('Delete', style: TextStyle(color: Colors.white)),
+                                  style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFEF4444)),
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, true),
+                                  child: const Text('Delete',
+                                      style: TextStyle(color: Colors.white)),
                                 ),
                               ],
                             ),
                           );
                           if (confirm == true) {
-                            await editDoc.reference.delete();
-                            if (ctx.mounted) Navigator.pop(ctx);
+                            final deleted = await _deleteSchedule(editDoc);
+                            if (deleted && ctx.mounted) Navigator.pop(ctx);
                           }
                         },
                       )
@@ -329,26 +685,37 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 const SizedBox(height: 20),
 
                 // Compartment Selection Dropdown (Only occupied compartments selectable)
-                Text('Select Compartment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: secondaryTextColor)),
+                Text('Select Compartment',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryTextColor)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
-                  value: selectedCompCode,
+                  initialValue: selectedCompCode,
+                  isExpanded: true,
                   dropdownColor: cardBgColor,
                   style: TextStyle(color: primaryTextColor, fontSize: 15),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(LucideIcons.boxes, color: Color(0xFF00A36C)),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                    prefixIcon:
+                        const Icon(LucideIcons.boxes, color: Color(0xFF00A36C)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16)),
                   ),
                   items: availableComps.map((c) {
                     final cData = c.data();
-                    final cNum = cData['compartmentNumber'] ?? c.id.replaceAll(RegExp(r'\D'), '');
+                    final cNum = _compartmentNumber(c);
                     final code = 'C$cNum';
                     final name = cData['medicationName'] ?? 'Medication';
                     final dose = cData['dosage'] ?? '';
-                    final label = '$code: $name${dose.isNotEmpty ? ' ($dose)' : ''}';
+                    final label =
+                        '$code: $name${dose.isNotEmpty ? ' ($dose)' : ''}';
                     return DropdownMenuItem<String>(
                       value: code,
-                      child: Text(label, style: TextStyle(color: primaryTextColor, fontWeight: FontWeight.w600)),
+                      child: Text(label,
+                          style: TextStyle(
+                              color: primaryTextColor,
+                              fontWeight: FontWeight.w600)),
                     );
                   }).toList(),
                   onChanged: (val) {
@@ -356,7 +723,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       setSheetState(() {
                         selectedCompCode = val;
                         final match = availableComps.firstWhere(
-                          (c) => 'C${c.data()['compartmentNumber'] ?? c.id.replaceAll(RegExp(r'\D'), '')}' == val,
+                          (c) => 'C${_compartmentNumber(c)}' == val,
                         );
                         selectedCompDoc = match;
                         medName = match.data()['medicationName'] ?? '';
@@ -374,7 +741,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF00A36C).withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFF00A36C).withValues(alpha: 0.2)),
+                    border: Border.all(
+                        color: const Color(0xFF00A36C).withValues(alpha: 0.2)),
                   ),
                   child: Row(
                     children: [
@@ -382,10 +750,12 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF00A36C).withValues(alpha: 0.15),
+                          color:
+                              const Color(0xFF00A36C).withValues(alpha: 0.15),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(LucideIcons.pill, color: Color(0xFF00A36C), size: 22),
+                        child: const Icon(LucideIcons.pill,
+                            color: Color(0xFF00A36C), size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -394,12 +764,18 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                           children: [
                             Text(
                               medName,
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryTextColor),
+                              style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryTextColor),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               'Dosage: $dosage · Slot $selectedCompCode',
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF00A36C), fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF00A36C),
+                                  fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
@@ -411,15 +787,21 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 const SizedBox(height: 16),
 
                 // Frequency selection
-                Text('Administration Frequency', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: secondaryTextColor)),
+                Text('Administration Frequency',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryTextColor)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
-                  value: selectedFreq,
+                  initialValue: selectedFreq,
                   dropdownColor: cardBgColor,
                   style: TextStyle(color: primaryTextColor),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(LucideIcons.repeat, color: Color(0xFF00A36C)),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                    prefixIcon: const Icon(LucideIcons.repeat,
+                        color: Color(0xFF00A36C)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16)),
                   ),
                   items: const [
                     DropdownMenuItem(value: 'Daily', child: Text('Daily')),
@@ -432,7 +814,11 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 const SizedBox(height: 16),
 
                 // Scheduled Time Picker
-                Text('Scheduled Time', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: secondaryTextColor)),
+                Text('Scheduled Time',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryTextColor)),
                 const SizedBox(height: 6),
                 InkWell(
                   onTap: () async {
@@ -440,11 +826,14 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       context: ctx,
                       initialTime: selectedTime,
                     );
-                    if (picked != null) setSheetState(() => selectedTime = picked);
+                    if (picked != null) {
+                      setSheetState(() => selectedTime = picked);
+                    }
                   },
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
                       border: Border.all(color: Colors.grey.shade400),
                       borderRadius: BorderRadius.circular(16),
@@ -454,15 +843,20 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.access_time_rounded, color: Color(0xFF00A36C)),
+                            const Icon(Icons.access_time_rounded,
+                                color: Color(0xFF00A36C)),
                             const SizedBox(width: 12),
                             Text(
                               'Time: ${selectedTime.format(ctx)}',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: primaryTextColor),
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryTextColor),
                             ),
                           ],
                         ),
-                        Icon(Icons.arrow_drop_down_rounded, color: secondaryTextColor),
+                        Icon(Icons.arrow_drop_down_rounded,
+                            color: secondaryTextColor),
                       ],
                     ),
                   ),
@@ -477,121 +871,164 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF00A36C),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(26)),
                       elevation: 0,
                     ),
-                    onPressed: isSaving ? null : () async {
-                      final uid = _uid;
-                      if (uid == null) return;
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            if (_uid != uid ||
+                                _linkedDeviceId != deviceId ||
+                                generation != _scopeGeneration) {
+                              return;
+                            }
 
-                      // Step 3: Confirmation Summary Dialog
-                      final confirmed = await showDialog<bool>(
-                        context: ctx,
-                        builder: (confirmCtx) => AlertDialog(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                          title: const Row(
-                            children: [
-                              Icon(LucideIcons.calendarCheck, color: Color(0xFF00A36C)),
-                              SizedBox(width: 10),
-                              Text('Confirm Schedule'),
-                            ],
-                          ),
-                          content: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Please review the schedule details before saving:'),
-                              const SizedBox(height: 14),
-                              _summaryRow('Medication', medName),
-                              _summaryRow('Dosage', dosage),
-                              _summaryRow('Compartment', selectedCompCode),
-                              _summaryRow('Time', selectedTime.format(confirmCtx)),
-                              _summaryRow('Frequency', selectedFreq),
-                            ],
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(confirmCtx, false),
-                              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-                            ),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF00A36C),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            // Step 3: Confirmation Summary Dialog
+                            final confirmed = await showDialog<bool>(
+                              context: ctx,
+                              builder: (confirmCtx) => AlertDialog(
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(24)),
+                                title: const Row(
+                                  children: [
+                                    Icon(LucideIcons.calendarCheck,
+                                        color: Color(0xFF00A36C)),
+                                    SizedBox(width: 10),
+                                    Expanded(child: Text('Confirm Schedule')),
+                                  ],
+                                ),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                        'Please review the schedule details before saving:'),
+                                    const SizedBox(height: 14),
+                                    _summaryRow('Medication', medName),
+                                    _summaryRow('Dosage', dosage),
+                                    _summaryRow(
+                                        'Compartment', selectedCompCode),
+                                    _summaryRow('Time',
+                                        selectedTime.format(confirmCtx)),
+                                    _summaryRow('Frequency', selectedFreq),
+                                  ],
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(confirmCtx, false),
+                                    child: const Text('Cancel',
+                                        style: TextStyle(color: Colors.grey)),
+                                  ),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF00A36C),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14)),
+                                    ),
+                                    onPressed: () =>
+                                        Navigator.pop(confirmCtx, true),
+                                    child: const Text('Confirm & Save',
+                                        style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
                               ),
-                              onPressed: () => Navigator.pop(confirmCtx, true),
-                              child: const Text('Confirm & Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                            ),
-                          ],
-                        ),
-                      );
+                            );
 
-                      if (confirmed != true) return;
+                            if (confirmed != true) return;
+                            if (!ctx.mounted ||
+                                _uid != uid ||
+                                _linkedDeviceId != deviceId ||
+                                generation != _scopeGeneration) {
+                              return;
+                            }
 
-                      setSheetState(() => isSaving = true);
+                            setSheetState(() => isSaving = true);
 
-                      final scheduledDateTime = DateTime(
-                        _selectedDate.year,
-                        _selectedDate.month,
-                        _selectedDate.day,
-                        selectedTime.hour,
-                        selectedTime.minute,
-                      );
+                            final scheduledDateTime = DateTime(
+                              _selectedDate.year,
+                              _selectedDate.month,
+                              _selectedDate.day,
+                              selectedTime.hour,
+                              selectedTime.minute,
+                            );
 
-                      final slotNum = selectedCompCode.replaceAll(RegExp(r'\D'), '');
+                            final slotNum =
+                                selectedCompCode.replaceAll(RegExp(r'\D'), '');
 
-                      final docData = <String, dynamic>{
-                        'patientUid': uid,
-                        'patientId': uid,
-                        'medicationName': medName,
-                        'dosage': dosage,
-                        'compartment': 'Compartment $slotNum',
-                        'compCode': selectedCompCode,
-                        'scheduledTime': Timestamp.fromDate(scheduledDateTime),
-                        'frequency': selectedFreq,
-                        'status': 'Upcoming',
-                        'isActive': true,
-                        'updatedAt': FieldValue.serverTimestamp(),
-                      };
+                            final docData = <String, dynamic>{
+                              'patientUid': uid,
+                              'patientId': uid,
+                              'deviceId': deviceId,
+                              'medicationName': medName,
+                              'dosage': dosage,
+                              'compartment': 'Compartment $slotNum',
+                              'compCode': selectedCompCode,
+                              'scheduledTime':
+                                  Timestamp.fromDate(scheduledDateTime),
+                              'frequency': selectedFreq,
+                              'status': 'Upcoming',
+                              'isActive': true,
+                              'updatedAt': FieldValue.serverTimestamp(),
+                            };
 
-                      try {
-                        if (isEditing) {
-                          await editDoc.reference.update(docData);
-                        } else {
-                          docData['createdAt'] = FieldValue.serverTimestamp();
-                          await FirebaseFirestore.instance.collection('schedules').add(docData);
-                        }
+                            try {
+                              if (isEditing) {
+                                await editDoc.reference
+                                    .update(docData)
+                                    .timeout(widget.loadTimeout);
+                              } else {
+                                docData['createdAt'] =
+                                    FieldValue.serverTimestamp();
+                                await newScheduleReference!
+                                    .set(docData)
+                                    .timeout(widget.loadTimeout);
+                              }
 
-                        if (ctx.mounted) {
-                          Navigator.pop(ctx);
-                        }
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(isEditing ? '$medName schedule updated!' : '$medName schedule created for $selectedCompCode!'),
-                              backgroundColor: const Color(0xFF00A36C),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        setSheetState(() => isSaving = false);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Failed to save schedule: $e'),
-                              backgroundColor: const Color(0xFFEF4444),
-                            ),
-                          );
-                        }
-                      }
-                    },
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                              }
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(isEditing
+                                        ? '$medName schedule updated!'
+                                        : '$medName schedule created for $selectedCompCode!'),
+                                    backgroundColor: const Color(0xFF00A36C),
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(16)),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                setSheetState(() => isSaving = false);
+                              }
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content:
+                                        Text('Failed to save schedule: $e'),
+                                    backgroundColor: const Color(0xFFEF4444),
+                                  ),
+                                );
+                              }
+                            }
+                          },
                     child: isSaving
                         ? const SmartDoseLoading(size: 32, color: Colors.white)
                         : Text(
                             isEditing ? 'Update Schedule' : 'Save Schedule',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                            style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
                           ),
                   ),
                 ),
@@ -610,28 +1047,49 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
         ],
       ),
     );
   }
 
-  Future<void> _deleteSchedule(DocumentSnapshot<Map<String, dynamic>> doc) async {
+  Future<bool> _deleteSchedule(
+      DocumentSnapshot<Map<String, dynamic>> doc) async {
+    if (!widget.isCaregiver ||
+        doc.data()?['patientUid'] != _uid ||
+        doc.data()?['deviceId'] != _linkedDeviceId) {
+      return false;
+    }
     final medName = doc.data()?['medicationName'] ?? 'Medication';
-    await doc.reference.delete();
+    try {
+      await doc.reference.delete().timeout(widget.loadTimeout);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Could not remove the schedule. Check your connection and try again.'),
+        ));
+      }
+      return false;
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('$medName schedule removed.'),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       );
     }
+    return true;
   }
 
-  void _showReadOnlyMedicationDetails(DocumentSnapshot<Map<String, dynamic>> doc) {
+  void _showReadOnlyMedicationDetails(
+      DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     final name = data['medicationName'] ?? 'Medication';
     final dosage = data['dosage'] ?? '';
@@ -677,16 +1135,23 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                     color: const Color(0xFF00A36C).withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(LucideIcons.pill, color: Color(0xFF00A36C), size: 24),
+                  child: const Icon(LucideIcons.pill,
+                      color: Color(0xFF00A36C), size: 24),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryTextColor)),
+                      Text(name,
+                          style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: primaryTextColor)),
                       if (dosage.isNotEmpty)
-                        Text(dosage, style: TextStyle(fontSize: 14, color: secondaryTextColor)),
+                        Text(dosage,
+                            style: TextStyle(
+                                fontSize: 14, color: secondaryTextColor)),
                     ],
                   ),
                 ),
@@ -703,10 +1168,15 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               child: OutlinedButton(
                 onPressed: () => Navigator.pop(ctx),
                 style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24)),
                   side: const BorderSide(color: Color(0xFF00A36C), width: 1.5),
                 ),
-                child: const Text('Close', style: TextStyle(color: Color(0xFF00A36C), fontWeight: FontWeight.bold, fontSize: 15)),
+                child: const Text('Close',
+                    style: TextStyle(
+                        color: Color(0xFF00A36C),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15)),
               ),
             ),
           ],
@@ -719,9 +1189,62 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   // Unified Pill Inventory: Refill & Compartment Configuration
   // ─────────────────────────────────────────────────────────────────────────
 
-  Future<void> _refillCompartment(
-      BuildContext context, int compNum, Map<String, dynamic> data, DocumentReference? ref) async {
-    final name = data['medicationName'] ?? 'Medication in Slot C$compNum';
+  Future<bool> _saveCompartmentChanges(
+    int compNum,
+    DocumentReference? existingReference,
+    Map<String, dynamic> changes,
+  ) async {
+    final uid = _uid;
+    final deviceId = _linkedDeviceId;
+    if (!widget.isCaregiver || uid == null) return false;
+    if (deviceId == null || deviceId.isEmpty || !_isInventoryLoaded) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Connect your patient\'s dispenser before configuring its inventory.')),
+        );
+      }
+      return false;
+    }
+    if (existingReference != null &&
+        !_latestCompartmentDocs.any((doc) =>
+            doc.reference.path == existingReference.path &&
+            _compartmentNumber(doc) == compNum &&
+            doc.data()['patientUid'] == uid &&
+            doc.data()['deviceId'] == deviceId)) {
+      return false;
+    }
+    try {
+      final reference = existingReference ??
+          _db
+              .collection('compartments')
+              .doc(compartmentDocumentId(deviceId, compNum));
+      await reference.set({
+        ...changes,
+        'compartmentNumber': compNum,
+        'patientUid': uid,
+        'deviceId': deviceId,
+      }, SetOptions(merge: true)).timeout(widget.loadTimeout);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        final message = error is FirebaseException &&
+                error.code == 'permission-denied'
+            ? 'Inventory access is unavailable. Make sure your patient has accepted your caregiver connection, then try again.'
+            : 'Could not save the compartment. Check your connection and try again.';
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+      return false;
+    }
+  }
+
+  Future<void> _refillCompartment(BuildContext context, int compNum,
+      Map<String, dynamic> data, DocumentReference? ref) async {
+    final generation = _scopeGeneration;
+    final name = (data['medicationName'] as String? ?? '').trim();
+    if (name.isEmpty || ref == null) return;
     final maxCapacity = data['maxCapacity'] as int? ?? 30;
 
     final confirmed = await showDialog<bool>(
@@ -732,7 +1255,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           children: [
             Icon(Icons.refresh_rounded, color: Color(0xFF00A36C)),
             SizedBox(width: 10),
-            Text('Confirm Refill'),
+            Expanded(child: Text('Confirm Refill')),
           ],
         ),
         content: Column(
@@ -747,60 +1270,60 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: Colors.grey))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child:
+                  const Text('Cancel', style: TextStyle(color: Colors.grey))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF00A36C),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm Refill', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text('Confirm Refill',
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || generation != _scopeGeneration) return;
 
     final uid = _uid;
     if (uid == null) return;
 
-    if (ref != null) {
-      await ref.update({
-        'stockCount': maxCapacity,
-        'lastRefilledAt': FieldValue.serverTimestamp(),
-      });
-    } else {
-      await FirebaseFirestore.instance.collection('compartments').doc('comp_$compNum').set({
-        'compartmentNumber': compNum,
-        'medicationName': name,
-        'dosage': data['dosage'] ?? '1 tablet',
-        'stockCount': maxCapacity,
-        'maxCapacity': maxCapacity,
-        'patientUid': uid,
-        'lastRefilledAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    }
+    final saved = await _saveCompartmentChanges(compNum, ref, {
+      'stockCount': maxCapacity,
+      'lastRefilledAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    if (!saved) return;
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Compartment C$compNum ($name) refilled to $maxCapacity pills!'),
+          content: Text(
+              'Compartment C$compNum ($name) refilled to $maxCapacity pills!'),
           backgroundColor: const Color(0xFF00A36C),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       );
     }
   }
 
-  Future<void> _showUpdateMedNameSheet(
-      BuildContext context, int compNum, Map<String, dynamic> data, DocumentReference? ref) async {
+  Future<void> _showUpdateMedNameSheet(BuildContext context, int compNum,
+      Map<String, dynamic> data, DocumentReference? ref) async {
+    final generation = _scopeGeneration;
     final nameCtrl = TextEditingController(text: data['medicationName'] ?? '');
-    final doseCtrl = TextEditingController(text: data['dosage'] ?? '1 tablet');
-    final stockCtrl = TextEditingController(text: (data['stockCount'] ?? 0).toString());
-    final maxCtrl = TextEditingController(text: (data['maxCapacity'] ?? 30).toString());
+    final doseCtrl = TextEditingController(text: data['dosage'] ?? '');
+    final stockCtrl =
+        TextEditingController(text: (data['stockCount'] ?? 0).toString());
+    final maxCtrl =
+        TextEditingController(text: (data['maxCapacity'] ?? 30).toString());
 
     final theme = Theme.of(context);
     final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
@@ -812,7 +1335,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(
+            24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         decoration: BoxDecoration(
           color: cardBgColor,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -827,7 +1351,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 children: [
                   Text(
                     'Configure Compartment C$compNum',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryTextColor),
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: primaryTextColor),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
@@ -846,8 +1373,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 decoration: InputDecoration(
                   labelText: 'Medication Name',
                   hintText: 'e.g. Amoxicillin',
-                  prefixIcon: const Icon(Icons.medication_outlined, color: Color(0xFF00A36C)),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  prefixIcon: const Icon(Icons.medication_outlined,
+                      color: Color(0xFF00A36C)),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16)),
                 ),
               ),
               const SizedBox(height: 14),
@@ -857,8 +1386,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 decoration: InputDecoration(
                   labelText: 'Dosage Details',
                   hintText: 'e.g. 500 mg, 1 tablet',
-                  prefixIcon: const Icon(LucideIcons.pill, color: Color(0xFF00A36C)),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  prefixIcon:
+                      const Icon(LucideIcons.pill, color: Color(0xFF00A36C)),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16)),
                 ),
               ),
               const SizedBox(height: 14),
@@ -871,8 +1402,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       style: TextStyle(color: primaryTextColor),
                       decoration: InputDecoration(
                         labelText: 'Current Stock',
-                        prefixIcon: const Icon(Icons.inventory_rounded, color: Color(0xFF00A36C)),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        prefixIcon: const Icon(Icons.inventory_rounded,
+                            color: Color(0xFF00A36C)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16)),
                       ),
                     ),
                   ),
@@ -884,8 +1417,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       style: TextStyle(color: primaryTextColor),
                       decoration: InputDecoration(
                         labelText: 'Max Capacity',
-                        prefixIcon: const Icon(Icons.numbers_rounded, color: Color(0xFF00A36C)),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        prefixIcon: const Icon(Icons.numbers_rounded,
+                            color: Color(0xFF00A36C)),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16)),
                       ),
                     ),
                   ),
@@ -898,19 +1433,33 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF00A36C),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26)),
                     elevation: 0,
                   ),
                   onPressed: () async {
                     final newName = nameCtrl.text.trim();
                     final newDose = doseCtrl.text.trim();
-                    final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
-                    final maxCap = int.tryParse(maxCtrl.text.trim()) ?? 30;
+                    final stock = int.tryParse(stockCtrl.text.trim());
+                    final maxCap = int.tryParse(maxCtrl.text.trim());
 
                     if (newName.isEmpty) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
-                        const SnackBar(content: Text('Medication name is required.')),
+                        const SnackBar(
+                            content: Text('Medication name is required.')),
                       );
+                      return;
+                    }
+                    if (newDose.isEmpty ||
+                        stock == null ||
+                        maxCap == null ||
+                        stock < 0 ||
+                        maxCap < 1 ||
+                        stock > maxCap) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                        content: Text(
+                            'Enter dosage details, a positive capacity, and a stock count from 0 to that capacity.'),
+                      ));
                       return;
                     }
 
@@ -918,41 +1467,54 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                     final confirmed = await showDialog<bool>(
                       context: ctx,
                       builder: (confirmCtx) => AlertDialog(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24)),
                         title: const Row(
                           children: [
-                            Icon(Icons.check_circle_outline_rounded, color: Color(0xFF00A36C)),
+                            Icon(Icons.check_circle_outline_rounded,
+                                color: Color(0xFF00A36C)),
                             SizedBox(width: 10),
-                            Text('Confirm Assignment'),
+                            Expanded(child: Text('Confirm Assignment')),
                           ],
                         ),
                         content: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Please confirm the compartment changes:'),
+                            const Text(
+                                'Please confirm the compartment changes:'),
                             const SizedBox(height: 12),
                             _summaryRow('Compartment', 'Slot C$compNum'),
                             _summaryRow('Medication', newName),
-                            _summaryRow('Dosage', newDose.isNotEmpty ? newDose : '1 dose'),
-                            _summaryRow('Stock Count', '$stock / $maxCap pills'),
+                            _summaryRow('Dosage', newDose),
+                            _summaryRow(
+                                'Stock Count', '$stock / $maxCap pills'),
                           ],
                         ),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(confirmCtx, false), child: const Text('Cancel', style: TextStyle(color: Colors.grey))),
+                          TextButton(
+                              onPressed: () => Navigator.pop(confirmCtx, false),
+                              child: const Text('Cancel',
+                                  style: TextStyle(color: Colors.grey))),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF00A36C),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
                             ),
                             onPressed: () => Navigator.pop(confirmCtx, true),
-                            child: const Text('Save Changes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            child: const Text('Save Changes',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),
                     );
 
-                    if (confirmed != true) return;
+                    if (confirmed != true || generation != _scopeGeneration) {
+                      return;
+                    }
 
                     final uid = _uid;
                     if (uid == null) return;
@@ -960,36 +1522,36 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                     final updateMap = <String, dynamic>{
                       'compartmentNumber': compNum,
                       'medicationName': newName,
-                      'dosage': newDose.isNotEmpty ? newDose : '1 tablet',
+                      'dosage': newDose,
                       'stockCount': stock,
                       'maxCapacity': maxCap,
                       'patientUid': uid,
                       'updatedAt': FieldValue.serverTimestamp(),
                     };
 
-                    if (ref != null) {
-                      await ref.set(updateMap, SetOptions(merge: true));
-                    } else {
-                      await FirebaseFirestore.instance
-                          .collection('compartments')
-                          .doc('comp_$compNum')
-                          .set(updateMap, SetOptions(merge: true));
-                    }
+                    final saved =
+                        await _saveCompartmentChanges(compNum, ref, updateMap);
+                    if (!saved) return;
 
                     if (ctx.mounted) Navigator.pop(ctx);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Compartment C$compNum configured with $newName!'),
+                          content: Text(
+                              'Compartment C$compNum configured with $newName!'),
                           backgroundColor: const Color(0xFF00A36C),
                           behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
                         ),
                       );
                     }
                   },
                   child: const Text('Save Compartment Details',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white)),
                 ),
               ),
             ],
@@ -1020,7 +1582,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+            color: Colors.black.withValues(
+                alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
             blurRadius: 10,
           ),
         ],
@@ -1078,7 +1641,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             fontFamily: theme.textTheme.bodyMedium?.fontFamily,
-                            color: isSchedule ? Colors.white : secondaryTextColor,
+                            color:
+                                isSchedule ? Colors.white : secondaryTextColor,
                           ),
                           child: const Text('Schedule'),
                         ),
@@ -1098,7 +1662,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                         Icon(
                           LucideIcons.boxes,
                           size: 16,
-                          color: !isSchedule ? Colors.white : secondaryTextColor,
+                          color:
+                              !isSchedule ? Colors.white : secondaryTextColor,
                         ),
                         const SizedBox(width: 8),
                         AnimatedDefaultTextStyle(
@@ -1107,7 +1672,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             fontFamily: theme.textTheme.bodyMedium?.fontFamily,
-                            color: !isSchedule ? Colors.white : secondaryTextColor,
+                            color:
+                                !isSchedule ? Colors.white : secondaryTextColor,
                           ),
                           child: const Text('Pill Inventory'),
                         ),
@@ -1134,92 +1700,92 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final primaryTextColor = theme.colorScheme.onSurface;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.65);
 
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _compartmentsStream,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData && snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 60),
-            child: Center(child: SmartDoseLoading(size: 80)),
-          );
+    if (_resolvingDevice) return _buildDataLoading();
+    if (_inventoryLoadError != null) {
+      return _buildDataError(
+          'Could not load pill inventory', _inventoryLoadError);
+    }
+    if (_compartmentsStream == null) return _buildConnectionNotice();
+    if (!_isInventoryLoaded) return _buildDataLoading();
+    final rawDocs = _latestCompartmentDocs;
+
+    // Map existing compartment docs by compartment number (1..10)
+    final Map<int, QueryDocumentSnapshot<Map<String, dynamic>>> docMap = {};
+    for (final doc in rawDocs) {
+      final numVal = _compartmentNumber(doc);
+      if (numVal != null) {
+        docMap[numVal] = doc;
+      }
+    }
+
+    // Calculate summary across all 10 slots
+    int occupiedCount = 0;
+    int lowCount = 0;
+    int emptyCount = 0;
+
+    for (int i = 1; i <= 10; i++) {
+      final doc = docMap[i];
+      final data = doc?.data();
+      final name = (data?['medicationName'] as String? ?? '').trim();
+      final stock = (data?['stockCount'] as int? ?? 0);
+      if (name.isNotEmpty) {
+        occupiedCount++;
+        if (stock == 0) {
+          emptyCount++;
+        } else if (stock <= 3) {
+          lowCount++;
         }
+      } else {
+        emptyCount++;
+      }
+    }
 
-        final rawDocs = snapshot.data?.docs ?? [];
-        _latestCompartmentDocs = rawDocs;
+    return Column(
+      children: [
+        _buildInventorySummaryHeader(10, occupiedCount, lowCount, emptyCount),
+        if (occupiedCount == 0)
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text(
+                'Assign a medication to a compartment below before creating a schedule.',
+                textAlign: TextAlign.center),
+          ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 720;
+            final cards = List.generate(10, (idx) {
+              final slotNum = idx + 1;
+              final doc = docMap[slotNum];
+              return _buildCompartmentSlotCard(
+                slotNum,
+                doc,
+                isDark,
+                cardBgColor,
+                primaryTextColor,
+                secondaryTextColor,
+              );
+            });
 
-        // Map existing compartment docs by compartment number (1..10)
-        final Map<int, QueryDocumentSnapshot<Map<String, dynamic>>> docMap = {};
-        for (final doc in rawDocs) {
-          final numVal = doc.data()['compartmentNumber'] as int? ??
-              int.tryParse(doc.id.replaceAll(RegExp(r'\D'), ''));
-          if (numVal != null && numVal >= 1 && numVal <= 10) {
-            docMap[numVal] = doc;
-          }
-        }
-
-        // Calculate summary across all 10 slots
-        int occupiedCount = 0;
-        int lowCount = 0;
-        int emptyCount = 0;
-
-        for (int i = 1; i <= 10; i++) {
-          final doc = docMap[i];
-          final data = doc?.data();
-          final name = (data?['medicationName'] as String? ?? '').trim();
-          final stock = (data?['stockCount'] as int? ?? 0);
-          if (name.isNotEmpty) {
-            occupiedCount++;
-            if (stock == 0) {
-              emptyCount++;
-            } else if (stock <= 3) {
-              lowCount++;
+            if (isWide) {
+              return Wrap(
+                spacing: 16,
+                runSpacing: 14,
+                children: cards.map((card) {
+                  return SizedBox(
+                    width: (constraints.maxWidth - 16) / 2,
+                    child: card,
+                  );
+                }).toList(),
+              );
             }
-          } else {
-            emptyCount++;
-          }
-        }
 
-        return Column(
-          children: [
-            _buildInventorySummaryHeader(10, occupiedCount, lowCount, emptyCount),
-            const SizedBox(height: 16),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth >= 720;
-                final cards = List.generate(10, (idx) {
-                  final slotNum = idx + 1;
-                  final doc = docMap[slotNum];
-                  return _buildCompartmentSlotCard(
-                    slotNum,
-                    doc,
-                    isDark,
-                    cardBgColor,
-                    primaryTextColor,
-                    secondaryTextColor,
-                  );
-                });
-
-                if (isWide) {
-                  return Wrap(
-                    spacing: 16,
-                    runSpacing: 14,
-                    children: cards.map((card) {
-                      return SizedBox(
-                        width: (constraints.maxWidth - 16) / 2,
-                        child: card,
-                      );
-                    }).toList(),
-                  );
-                }
-
-                return Column(
-                  children: cards,
-                );
-              },
-            ),
-          ],
-        );
-      },
+            return Column(
+              children: cards,
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -1246,7 +1812,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         ? DateFormat('MMM d, hh:mm a').format(lastRefilled.toDate())
         : null;
 
-    Color borderColor = isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB);
+    Color borderColor =
+        isDark ? const Color(0xFF374151) : const Color(0xFFE5E7EB);
     Color barColor = const Color(0xFF00A36C);
     if (!isAssigned) {
       borderColor = isDark ? const Color(0xFF262626) : const Color(0xFFE2E8F0);
@@ -1283,11 +1850,14 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: isAssigned
                       ? const Color(0xFFE6F7F0)
-                      : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9)),
+                      : (isDark
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFF1F5F9)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -1295,7 +1865,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: isAssigned ? const Color(0xFF00A36C) : secondaryTextColor,
+                    color: isAssigned
+                        ? const Color(0xFF00A36C)
+                        : secondaryTextColor,
                   ),
                 ),
               ),
@@ -1309,7 +1881,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: isAssigned ? primaryTextColor : secondaryTextColor,
+                        color:
+                            isAssigned ? primaryTextColor : secondaryTextColor,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1328,13 +1901,17 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               ),
               const SizedBox(width: 8),
               if (!isAssigned)
-                _inventoryStatusBadge('Empty Slot', Colors.grey, Colors.grey.withValues(alpha: 0.15))
+                _inventoryStatusBadge('Empty Slot', Colors.grey,
+                    Colors.grey.withValues(alpha: 0.15))
               else if (isEmpty)
-                _inventoryStatusBadge('Empty', const Color(0xFFEF4444), const Color(0xFFFEE2E2))
+                _inventoryStatusBadge(
+                    'Empty', const Color(0xFFEF4444), const Color(0xFFFEE2E2))
               else if (isLow)
-                _inventoryStatusBadge('Low Stock', const Color(0xFFD97706), const Color(0xFFFEF3C7))
+                _inventoryStatusBadge('Low Stock', const Color(0xFFD97706),
+                    const Color(0xFFFEF3C7))
               else
-                _inventoryStatusBadge('Ready', const Color(0xFF10B981), const Color(0xFFD1FAE5)),
+                _inventoryStatusBadge(
+                    'Ready', const Color(0xFF10B981), const Color(0xFFD1FAE5)),
             ],
           ),
           const SizedBox(height: 14),
@@ -1348,7 +1925,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   child: LinearProgressIndicator(
                     value: isAssigned ? progress : 0.0,
                     minHeight: 10,
-                    backgroundColor: isDark ? const Color(0xFF374151) : const Color(0xFFF3F4F6),
+                    backgroundColor: isDark
+                        ? const Color(0xFF374151)
+                        : const Color(0xFFF3F4F6),
                     valueColor: AlwaysStoppedAnimation<Color>(barColor),
                   ),
                 ),
@@ -1369,42 +1948,56 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           Text(
             isAssigned && refilledStr != null
                 ? 'Last refilled: $refilledStr'
-                : (isAssigned ? 'Stock ready for dispensing' : 'Dispenser slot available'),
+                : (isAssigned
+                    ? 'Stock ready for dispensing'
+                    : 'Dispenser slot available'),
             style: TextStyle(fontSize: 11, color: secondaryTextColor),
           ),
 
           // Caregiver Editing Controls (Role-based permissions)
           if (widget.isCaregiver) ...[
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primaryTextColor,
                     side: BorderSide(color: Colors.grey.shade400),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
-                  onPressed: () => _showUpdateMedNameSheet(context, slotNum, data, doc?.reference),
+                  onPressed: () => _showUpdateMedNameSheet(
+                      context, slotNum, data, doc?.reference),
                   icon: const Icon(Icons.edit_outlined, size: 15),
                   label: Text(
                     isAssigned ? 'Edit Medication' : 'Assign Medication',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 12),
                   ),
                 ),
                 if (isAssigned) ...[
-                  const SizedBox(width: 8),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF00A36C),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
                     ),
-                    onPressed: () => _refillCompartment(context, slotNum, data, doc?.reference),
-                    icon: const Icon(Icons.refresh_rounded, size: 15, color: Colors.white),
+                    onPressed: () => _refillCompartment(
+                        context, slotNum, data, doc?.reference),
+                    icon: const Icon(Icons.refresh_rounded,
+                        size: 15, color: Colors.white),
                     label: const Text('Refill',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white)),
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: Colors.white)),
                   ),
                 ],
               ],
@@ -1415,11 +2008,13 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     );
   }
 
-  Widget _buildInventorySummaryHeader(int total, int occupied, int lowCount, int emptyCount) {
+  Widget _buildInventorySummaryHeader(
+      int total, int occupied, int lowCount, int emptyCount) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF00C882), Color(0xFF00A36C)]),
+        gradient: const LinearGradient(
+            colors: [Color(0xFF00C882), Color(0xFF00A36C)]),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
@@ -1432,13 +2027,17 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _inventorySummaryItem('$total', 'Available Comps', Icons.grid_view_rounded),
+          _inventorySummaryItem(
+              '$total', 'Available Comps', Icons.grid_view_rounded),
           _inventorySummaryDivider(),
-          _inventorySummaryItem('$occupied', 'Occupied', Icons.check_circle_rounded),
+          _inventorySummaryItem(
+              '$occupied', 'Occupied', Icons.check_circle_rounded),
           _inventorySummaryDivider(),
-          _inventorySummaryItem('$lowCount', 'Low Stock', Icons.warning_amber_rounded),
+          _inventorySummaryItem(
+              '$lowCount', 'Low Stock', Icons.warning_amber_rounded),
           _inventorySummaryDivider(),
-          _inventorySummaryItem('$emptyCount', 'Empty Slots', Icons.remove_circle_outline_rounded),
+          _inventorySummaryItem('$emptyCount', 'Empty Slots',
+              Icons.remove_circle_outline_rounded),
         ],
       ),
     );
@@ -1449,8 +2048,13 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
       children: [
         Icon(icon, color: Colors.white70, size: 18),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        Text(value,
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w900)),
+        Text(label,
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
       ],
     );
   }
@@ -1503,7 +2107,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _selectedSection == 'schedule' ? 'Schedule' : 'Pill Inventory',
+                          _selectedSection == 'schedule'
+                              ? 'Schedule'
+                              : 'Pill Inventory',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w900,
@@ -1514,9 +2120,11 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                         const SizedBox(height: 4),
                         Text(
                           _selectedSection == 'schedule'
-                              ? DateFormat('EEEE, d MMMM yyyy').format(_selectedDate)
+                              ? DateFormat('EEEE, d MMMM yyyy')
+                                  .format(_selectedDate)
                               : 'SmartDose 10-Compartment Dispenser',
-                          style: TextStyle(fontSize: 15, color: secondaryTextColor),
+                          style: TextStyle(
+                              fontSize: 15, color: secondaryTextColor),
                         ),
                       ],
                     ),
@@ -1524,23 +2132,29 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const PatientAlertsTab()),
+                          MaterialPageRoute(
+                              builder: (_) => const PatientAlertsTab()),
                         );
                       },
                       child: Container(
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: theme.cardTheme.color ?? theme.colorScheme.surface,
+                          color: theme.cardTheme.color ??
+                              theme.colorScheme.surface,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.04),
+                              color: Colors.black.withValues(
+                                  alpha: theme.brightness == Brightness.dark
+                                      ? 0.2
+                                      : 0.04),
                               blurRadius: 10,
                             ),
                           ],
                         ),
-                        child: Icon(LucideIcons.bell, color: primaryTextColor, size: 20),
+                        child: Icon(LucideIcons.bell,
+                            color: primaryTextColor, size: 20),
                       ),
                     ),
                   ],
@@ -1550,6 +2164,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               _buildSectionSegmentedControl(),
               const SizedBox(height: 20),
               if (_selectedSection == 'schedule') ...[
+                _buildScheduleSafetyNotice(),
                 _buildDateStrip(),
                 const SizedBox(height: 24),
                 _buildScheduleList(),
@@ -1561,7 +2176,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         ),
 
         // Floating Action Button (Caregiver only on schedule section)
-        if (widget.isCaregiver && _selectedSection == 'schedule')
+        if (widget.isCaregiver &&
+            _uid != null &&
+            _selectedSection == 'schedule')
           Positioned(
             bottom: 20,
             left: 0,
@@ -1570,7 +2187,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               child: GestureDetector(
                 onTap: () => _showMedicationSheet(),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
                       begin: Alignment.centerLeft,
@@ -1593,7 +2211,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                       SizedBox(width: 8),
                       Text(
                         'Schedule medication',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white),
                       ),
                     ],
                   ),
@@ -1609,13 +2230,17 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
           title: Text(
-            _selectedSection == 'schedule' ? 'Medication Schedule' : 'Pill Inventory',
-            style: TextStyle(fontWeight: FontWeight.bold, color: primaryTextColor),
+            _selectedSection == 'schedule'
+                ? 'Medication Schedule'
+                : 'Pill Inventory',
+            style:
+                TextStyle(fontWeight: FontWeight.bold, color: primaryTextColor),
           ),
           backgroundColor: theme.cardTheme.color ?? theme.colorScheme.surface,
           elevation: 0,
           leading: IconButton(
-            icon: Icon(Icons.arrow_back_ios_new_rounded, color: primaryTextColor),
+            icon:
+                Icon(Icons.arrow_back_ios_new_rounded, color: primaryTextColor),
             onPressed: () => Navigator.pop(context),
           ),
           actions: [
@@ -1662,7 +2287,11 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
             decoration: BoxDecoration(
               color: isSelected
                   ? const Color(0xFF00A36C)
-                  : (isToday ? (isDark ? const Color(0xFF064E3B) : const Color(0xFFE6F7F0)) : cardBgColor),
+                  : (isToday
+                      ? (isDark
+                          ? const Color(0xFF064E3B)
+                          : const Color(0xFFE6F7F0))
+                      : cardBgColor),
               borderRadius: BorderRadius.circular(16),
               boxShadow: isSelected
                   ? [
@@ -1674,7 +2303,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                     ]
                   : [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                        color:
+                            Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
                         blurRadius: 6,
                         offset: const Offset(0, 2),
                       ),
@@ -1689,7 +2319,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                     fontWeight: FontWeight.w600,
                     color: isSelected
                         ? Colors.white
-                        : (isToday ? const Color(0xFF00A36C) : primaryTextColor.withValues(alpha: 0.6)),
+                        : (isToday
+                            ? const Color(0xFF00A36C)
+                            : primaryTextColor.withValues(alpha: 0.6)),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1715,10 +2347,18 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final primaryTextColor = theme.colorScheme.onSurface;
     final secondaryTextColor = primaryTextColor.withValues(alpha: 0.65);
 
+    if (_resolvingDevice) return _buildDataLoading();
+    if (_schedulesStream == null) return _buildConnectionNotice();
+
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _schedulesStream,
       builder: (context, snapshot) {
-        if (!snapshot.hasData && snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.hasError) {
+          return _buildDataError(
+              'Could not load medication schedules', snapshot.error);
+        }
+        if (!snapshot.hasData &&
+            snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 40),
             child: Center(child: SmartDoseLoading(size: 80)),
@@ -1726,19 +2366,26 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         }
 
         final allDocs = snapshot.data?.docs ?? [];
-        final targetDay = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+        final targetDay = DateTime(
+            _selectedDate.year, _selectedDate.month, _selectedDate.day);
 
         final docs = allDocs.where((doc) {
           final data = doc.data();
+          if (data['patientUid'] != _uid ||
+              data['deviceId'] != _linkedDeviceId) {
+            return false;
+          }
           if ((data['isActive'] ?? true) != true) return false;
           final ts = data['scheduledTime'] as Timestamp?;
           if (ts == null) return false;
           final schedDate = ts.toDate();
-          final schedDay = DateTime(schedDate.year, schedDate.month, schedDate.day);
+          final schedDay =
+              DateTime(schedDate.year, schedDate.month, schedDate.day);
 
           if (targetDay.isBefore(schedDay)) return false;
 
-          final freq = (data['frequency'] as String? ?? 'Daily').trim().toLowerCase();
+          final freq =
+              (data['frequency'] as String? ?? 'Daily').trim().toLowerCase();
           if (freq == 'daily') {
             return true;
           } else if (freq == 'weekly') {
@@ -1767,11 +2414,15 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
             ),
             child: Column(
               children: [
-                Icon(Icons.calendar_today_outlined, size: 48, color: secondaryTextColor.withValues(alpha: 0.4)),
+                Icon(Icons.calendar_today_outlined,
+                    size: 48, color: secondaryTextColor.withValues(alpha: 0.4)),
                 const SizedBox(height: 16),
                 Text(
                   'No medications scheduled',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: primaryTextColor),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -1801,7 +2452,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final status = med['status'] as String? ?? 'Upcoming';
     final ts = med['scheduledTime'] as Timestamp?;
     final date = ts?.toDate();
-    final timeNumStr = date != null ? DateFormat('hh:mm').format(date) : '--:--';
+    final timeNumStr =
+        date != null ? DateFormat('hh:mm').format(date) : '--:--';
     final amPmStr = date != null ? DateFormat('a').format(date) : '';
 
     final theme = Theme.of(context);
@@ -1838,7 +2490,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
 
     return Dismissible(
       key: Key(doc.id),
-      direction: widget.isCaregiver ? DismissDirection.endToStart : DismissDirection.none,
+      direction: widget.isCaregiver
+          ? DismissDirection.endToStart
+          : DismissDirection.none,
       background: Container(
         margin: const EdgeInsets.only(bottom: 14),
         alignment: Alignment.centerRight,
@@ -1847,26 +2501,31 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           color: isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2),
           borderRadius: BorderRadius.circular(24),
         ),
-        child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 28),
+        child: const Icon(Icons.delete_outline_rounded,
+            color: Color(0xFFEF4444), size: 28),
       ),
       confirmDismiss: (_) async {
         if (!widget.isCaregiver) return false;
-        return await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Remove medication?'),
-            content: Text('Remove $name from this schedule?'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Remove', style: TextStyle(color: Color(0xFFEF4444))),
+        final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Remove medication?'),
+                content: Text('Remove $name from this schedule?'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel')),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Remove',
+                        style: TextStyle(color: Color(0xFFEF4444))),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ) ?? false;
+            ) ??
+            false;
+        return confirmed && await _deleteSchedule(doc);
       },
-      onDismissed: (_) => _deleteSchedule(doc),
       child: GestureDetector(
         onTap: () => widget.isCaregiver
             ? _showMedicationSheet(editDoc: doc)
@@ -1877,7 +2536,12 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           decoration: BoxDecoration(
             color: cardBgColor,
             borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03), blurRadius: 12, offset: const Offset(0, 4))],
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4))
+            ],
           ),
           child: Row(
             children: [
@@ -1885,7 +2549,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 width: 60,
                 height: 60,
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF064E3B).withValues(alpha: 0.5) : const Color(0xFFE6F7F0),
+                  color: isDark
+                      ? const Color(0xFF064E3B).withValues(alpha: 0.5)
+                      : const Color(0xFFE6F7F0),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: const Color(0xFF00A36C).withValues(alpha: 0.3),
@@ -1939,7 +2605,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: statusBg,
                   borderRadius: BorderRadius.circular(12),

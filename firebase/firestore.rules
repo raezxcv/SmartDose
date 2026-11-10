@@ -2,106 +2,351 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-
-    // =========================================================================
-    // USER MANAGEMENT & PROFILES
-    // =========================================================================
-
-    // Users Collection (Patient & Caregiver profiles)
-    match /users/{uid} {
-      allow read, write: if true;
+    function signedIn() { return request.auth != null; }
+    function patientMetadataExists(uid) {
+      return uid is string && uid.size() > 0
+        && exists(/databases/$(database)/documents/patientHardwareAccess/$(uid));
+    }
+    function deviceMetadataExists(id) {
+      return id is string && id.size() > 0
+        && exists(/databases/$(database)/documents/hardwareAccess/$(id));
+    }
+    function deviceIdentity(id) {
+      return signedIn() && deviceMetadataExists(id)
+        && request.auth.uid == get(/databases/$(database)/documents/hardwareAccess/$(id)).data.get('deviceUid', '');
+    }
+    function patientOperator(uid) {
+      return signedIn() && patientMetadataExists(uid)
+        && (request.auth.uid == uid
+          || request.auth.uid in get(/databases/$(database)/documents/patientHardwareAccess/$(uid)).data.get('caregiverUids', []));
+    }
+    function patientReader(uid) {
+      return signedIn() && (request.auth.uid == uid || (patientMetadataExists(uid)
+        && (request.auth.uid in get(/databases/$(database)/documents/patientHardwareAccess/$(uid)).data.get('caregiverUids', [])
+          || request.auth.uid == get(/databases/$(database)/documents/patientHardwareAccess/$(uid)).data.get('deviceUid', ''))));
+    }
+    function deviceOperator(id) {
+      return signedIn() && deviceMetadataExists(id)
+        && patientOperator(get(/databases/$(database)/documents/hardwareAccess/$(id)).data.get('patientUid', ''));
+    }
+    function deviceReader(id) { return deviceOperator(id) || deviceIdentity(id); }
+    function validStandbyRequest() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let id = request.resource.data.get('standbyRequestId', '');
+      return changed.hasOnly(['standbyRequested', 'standbyRequestId'])
+        && changed.hasAll(['standbyRequestId'])
+        && request.resource.data.get('standbyRequested', null) is bool
+        && id is string && id.size() > 0 && id.size() <= 64
+        && id.matches('^[A-Za-z0-9_-]+$');
+    }
+    function validStandbyEspReport() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let id = request.resource.data.get('standbyEspRequestId', null);
+      return !changed.hasAny(['standbyEspCapable', 'standbyEspStateKnown', 'standbyEspActive', 'standbyEspRequestId', 'standbyEspLastSeen'])
+        || (request.resource.data.get('standbyEspCapable', null) is bool
+          && request.resource.data.get('standbyEspStateKnown', null) is bool
+          && request.resource.data.get('standbyEspActive', null) is bool
+          && id is string && id.size() <= 64 && id.matches('^[A-Za-z0-9_-]*$')
+          && request.resource.data.get('standbyEspLastSeen', null) == request.time);
+    }
+    function assignedData(data) {
+      let uid = data.get('patientUid', '');
+      let id = data.get('deviceId', '');
+      return patientMetadataExists(uid) && deviceMetadataExists(id)
+        && get(/databases/$(database)/documents/patientHardwareAccess/$(uid)).data.get('deviceId', '') == id
+        && get(/databases/$(database)/documents/hardwareAccess/$(id)).data.get('patientUid', '') == uid;
+    }
+    function assignedPatientDocument(data) {
+      let uid = data.get('patientUid', '');
+      return patientMetadataExists(uid)
+        && (!('deviceId' in data) || data.deviceId == get(/databases/$(database)/documents/patientHardwareAccess/$(uid)).data.get('deviceId', ''));
+    }
+    function patientDevice(uid) {
+      return signedIn() && patientMetadataExists(uid)
+        && request.auth.uid == get(/databases/$(database)/documents/patientHardwareAccess/$(uid)).data.get('deviceUid', '');
+    }
+    function samePatient() {
+      return request.resource.data.get('patientUid', '') == resource.data.get('patientUid', '');
+    }
+    function safeSchedule(data) {
+      return assignedPatientDocument(data) && data.get('isActive', false) is bool
+        && data.get('frequency', '') in ['Daily', 'Weekly', 'Once']
+        && data.get('compCode', '').matches('^C([1-9]|10)$')
+        && (!data.get('isActive', false) || data.get('scheduledTime', null) is timestamp);
+    }
+    function clearedCompartment(data) {
+      return data.get('patientUid', '') in ['', null]
+        && data.get('medicationName', '') == '' && data.get('dosage', '') == ''
+        && data.get('stockCount', -1) == 0 && data.get('scheduleTime', '') == '--:--'
+        && data.get('isActive', true) == false;
     }
 
-    // Patients Collection (Detailed medical & device link records)
-    match /patients/{patientId} {
-      allow read, write: if true;
+    function validCaregiverList(uids) {
+      return uids is list && uids.size() <= 1
+        && (uids.size() == 0 || (uids[0] is string && uids[0].size() > 0
+          && exists(/databases/$(database)/documents/users/$(uids[0]))
+          && get(/databases/$(database)/documents/users/$(uids[0])).data.get('role', '') == 'caregiver'));
+    }
+    function pairingAfter(id, patientUid, caregiverUid) {
+      return id is string && id.size() > 0
+        && getAfter(/databases/$(database)/documents/pairings/$(id)).data.get('patientUid', '') == patientUid
+        && getAfter(/databases/$(database)/documents/pairings/$(id)).data.get('caregiverUid', '') == caregiverUid
+        && getAfter(/databases/$(database)/documents/pairings/$(id)).data.get('status', '') == 'active';
+    }
+    function pairingBefore(id, patientUid, caregiverUid) {
+      return id is string && id.size() > 0
+        && exists(/databases/$(database)/documents/pairings/$(id))
+        && get(/databases/$(database)/documents/pairings/$(id)).data.get('patientUid', '') == patientUid
+        && get(/databases/$(database)/documents/pairings/$(id)).data.get('caregiverUid', '') == caregiverUid;
+    }
+    function patientLinksCaregiverProfile(uid) {
+      return signedIn() && request.resource.data.get('role', '') == 'caregiver'
+        && resource.data.get('linkedPatientUid', '') in ['', request.auth.uid]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'linkedPatientUid', 'linkedPatientName', 'pairingId', 'updatedAt'
+        ])
+        && request.resource.data.get('linkedPatientUid', '') == request.auth.uid
+        && pairingAfter(request.resource.data.get('pairingId', ''), request.auth.uid, uid);
+    }
+    function counterpartClearsProfile(uid) {
+      return signedIn() && (
+        (request.auth.uid == resource.data.get('linkedPatientUid', '')
+          && pairingBefore(resource.data.get('pairingId', ''), request.auth.uid, uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'linkedPatientUid', 'linkedPatientName', 'pairingId', 'updatedAt'
+          ]) && !('linkedPatientUid' in request.resource.data)
+          && !('linkedPatientName' in request.resource.data) && !('pairingId' in request.resource.data))
+        || (request.auth.uid == resource.data.get('linkedCaregiverUid', '')
+          && pairingBefore(resource.data.get('pairingId', ''), uid, request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'linkedCaregiverUid', 'linkedCaregiverName', 'pairingId', 'updatedAt'
+          ]) && !('linkedCaregiverUid' in request.resource.data)
+          && !('linkedCaregiverName' in request.resource.data) && !('pairingId' in request.resource.data))
+      );
     }
 
-    // Contacts Collection (Caregiver & emergency phone numbers)
-    match /contacts/{contactId} {
-      allow read, write: if true;
+    function formerCaregiverClearsPatient(uid) {
+      let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+      return signedIn() && profile.get('linkedCaregiverUid', '') == request.auth.uid
+        && pairingBefore(profile.get('pairingId', ''), uid, request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'caregiverIds', 'primaryCaregiverUid', 'updatedAt'
+        ]) && request.resource.data.get('caregiverIds', []) == []
+        && !('primaryCaregiverUid' in request.resource.data);
     }
 
-    // =========================================================================
-    // HARDWARE FLEET & TELEMETRY (ESP32 REST + Flutter App)
-    // =========================================================================
+    function linkedCaregiverRevoking(uid) {
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let pairingId = profile.get('pairingId', '');
+      return signedIn() && profile.get('role', '') == 'caregiver'
+        && pairingBefore(pairingId, uid, request.auth.uid)
+        && get(/databases/$(database)/documents/pairings/$(pairingId)).data.get('status', '') == 'active';
+    }
 
-    // Devices: ESP32 auto-registration, heartbeat, IP, RSSI, status, stock
+    // Device identity and assigned patient stay fixed. Patients grant or revoke
+    // their caregiver directly; no administrator role or approval is required.
+    match /hardwareAccess/{deviceId} {
+      allow get: if deviceId != '_admins' && deviceReader(deviceId);
+      allow list, write: if false;
+    }
+    match /patientHardwareAccess/{uid} {
+      allow read: if patientReader(uid) || (signedIn() && linkedCaregiverRevoking(uid));
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caregiverUids', 'updatedAt'])
+        && validCaregiverList(request.resource.data.get('caregiverUids', []))
+        && (request.auth.uid == uid
+          || ((request.auth.uid in resource.data.get('caregiverUids', []) || linkedCaregiverRevoking(uid))
+            && request.resource.data.get('caregiverUids', []).size() == 0));
+      allow create, delete: if false;
+    }
+
     match /devices/{deviceId} {
-      allow read, write: if true;
+      allow read: if deviceReader(deviceId);
+      allow create: if deviceIdentity(deviceId)
+        && request.resource.data.get('deviceId', deviceId) == deviceId
+        && (!('patientUid' in request.resource.data)
+          || request.resource.data.patientUid == get(/databases/$(database)/documents/hardwareAccess/$(deviceId)).data.get('patientUid', ''));
+      allow update: if (deviceIdentity(deviceId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'deviceId', 'model', 'firmwareVersion', 'compartmentCount', 'isOnline', 'status',
+          'ipAddress', 'wifiSSID', 'wifiRSSI', 'uptimeSec', 'carouselHomed', 'lastHeartbeat',
+          'lastSyncAt', 'emergencyDispense', 'inventory_1', 'inventory_2', 'inventory_3',
+          'autoDispensePaused', 'offlineScheduleReady', 'offlineScheduleCount', 'offlineScheduleSyncedUtc', 'offlineSmsOutcome',
+          'smsContactsReady', 'smsContactCount', 'smsAlertsEnabled',
+          'inventory_4', 'inventory_5', 'inventory_6', 'inventory_7', 'inventory_8', 'inventory_9', 'inventory_10',
+          'standbyEspCapable', 'standbyEspStateKnown', 'standbyEspActive', 'standbyEspRequestId', 'standbyEspLastSeen'
+        ]) && validStandbyEspReport()) || (deviceOperator(deviceId) && assignedData(resource.data) && validStandbyRequest()) || (deviceOperator(deviceId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'patientUid', 'patientName', 'linkedAt', 'unpairedAt', 'updatedAt', 'cameraTrigger', 'cameraCaptureRequested'
+        ])
+        && (request.resource.data.get('patientUid', '') == null
+          || request.resource.data.get('patientUid', '') == ''
+          || request.resource.data.patientUid == get(/databases/$(database)/documents/hardwareAccess/$(deviceId)).data.get('patientUid', '')));
+      allow delete: if false;
     }
 
-    // Dispenser Compartments & Realtime Pill Inventory (comp_1 .. comp_10)
     match /compartments/{compartmentId} {
-      allow read, write: if true;
+      allow get: if resource == null
+        && compartmentId.matches('^[A-Z0-9_-]+_comp_([1-9]|10)$')
+        && deviceReader(compartmentId.split('_comp_')[0]);
+      allow read: if patientReader(resource.data.get('patientUid', ''))
+        || deviceReader(resource.data.get('deviceId', ''));
+      allow create: if assignedData(request.resource.data)
+        && patientOperator(request.resource.data.patientUid);
+      allow update: if (assignedData(resource.data) && assignedData(request.resource.data)
+          && patientOperator(resource.data.patientUid) && patientOperator(request.resource.data.patientUid))
+        || (deviceIdentity(resource.data.get('deviceId', '')) && assignedData(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount', 'updatedAt'])
+          && request.resource.data.stockCount is int && request.resource.data.stockCount >= 0)
+        || (deviceOperator(resource.data.get('deviceId', ''))
+          && request.resource.data.get('deviceId', '') == resource.data.get('deviceId', '')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'patientUid', 'patientName', 'updatedAt', 'medicationName', 'dosage', 'stockCount', 'scheduleTime', 'isActive'
+          ]) && clearedCompartment(request.resource.data))
+        || (deviceOperator(resource.data.get('deviceId', '')) && clearedCompartment(resource.data)
+          && request.resource.data.get('deviceId', '') == resource.data.get('deviceId', '')
+          && assignedData(request.resource.data) && patientOperator(request.resource.data.patientUid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['patientUid', 'patientName', 'deviceId', 'updatedAt']));
+      allow delete: if patientOperator(resource.data.get('patientUid', ''));
     }
 
-    // Medication Schedules (queried by ESP32 via runQuery and managed in app)
     match /schedules/{scheduleId} {
-      allow read, write: if true;
+      allow read: if patientReader(resource.data.get('patientUid', ''));
+      allow create: if patientOperator(request.resource.data.get('patientUid', '')) && safeSchedule(request.resource.data);
+      allow update: if patientOperator(resource.data.get('patientUid', '')) && samePatient() && safeSchedule(request.resource.data);
+      allow delete: if patientOperator(resource.data.get('patientUid', ''));
     }
-
-    // Dispensing Activity Logs (ESP32 writes after dispense; App reads history)
     match /dispensingLogs/{logId} {
-      allow read, write: if true;
+      allow read: if patientReader(resource.data.get('patientUid', ''));
+      allow create: if assignedData(request.resource.data) && deviceIdentity(request.resource.data.deviceId);
+      allow update: if signedIn() && request.auth.uid == resource.data.get('patientUid', '')
+        && (resource.data.get('status', '') == 'dispensed' ||
+          (resource.data.get('status', '') == 'taken' && resource.data.get('irVerified', false) == true
+           && resource.data.get('sourceEventId', '') is string && resource.data.get('sourceEventId', '').size() > 0
+           && resource.data.get('patientConfirmedBy', '') in ['', null]))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'patientConfirmedBy', 'patientConfirmedAt'
+        ])
+        && request.resource.data.status == 'taken'
+        && request.resource.data.patientConfirmedBy == request.auth.uid
+        && request.resource.data.patientConfirmedAt == request.time;
+      allow delete: if false;
     }
-
-    // Emergency Distress SOS Requests (Physical SOS button & App triggers)
+    match /pushTokens/{uid}/items/{installationId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+        && request.resource.data.token is string && request.resource.data.token.size() >= 20
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform in ['android', 'ios']
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /hardwarePairingChallenges/{deviceId} {
+      allow read: if deviceIdentity(deviceId);
+      allow create: if deviceIdentity(deviceId)
+        && request.resource.data.keys().hasOnly(['pinHash', 'salt', 'createdAt'])
+        && request.resource.data.pinHash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.salt.matches('^[a-f0-9]{16,64}$')
+        && request.resource.data.createdAt == request.time;
+      allow update: if deviceIdentity(deviceId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinHash', 'salt', 'createdAt'])
+        && request.resource.data.pinHash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.salt.matches('^[a-f0-9]{16,64}$')
+        && request.resource.data.createdAt == request.time;
+      allow delete: if false;
+    }
     match /emergencyRequests/{requestId} {
-      allow read, write: if true;
+      allow read: if patientReader(resource.data.get('patientUid', ''));
+      allow create: if assignedPatientDocument(request.resource.data)
+        && (patientOperator(request.resource.data.patientUid) || patientDevice(request.resource.data.patientUid));
+      allow update: if samePatient() && (patientOperator(resource.data.get('patientUid', '')) || patientDevice(resource.data.get('patientUid', '')));
+      allow delete: if false;
+    }
+    match /sms_queue/{messageId} {
+      allow read: if patientReader(resource.data.get('patientUid', ''));
+      allow create: if assignedPatientDocument(request.resource.data)
+        && request.resource.data.get('status', '') == 'pending'
+        && (patientOperator(request.resource.data.patientUid) || patientDevice(request.resource.data.patientUid));
+      allow update: if samePatient() && patientDevice(resource.data.get('patientUid', ''));
+      allow delete: if false;
     }
 
-    // SIM800L Outgoing SMS Queue (ESP32 polls pending SMS, updates to sent)
-    match /sms_queue/{id} {
-      allow read, write: if true;
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if (signedIn() && request.auth.uid == uid
+        && request.resource.data.get('uid', uid) == uid
+        && request.resource.data.get('role', 'patient') in ['patient', 'caregiver'])
+        || (patientOperator(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId', 'updatedAt']))
+        || (resource != null && (patientLinksCaregiverProfile(uid) || counterpartClearsProfile(uid)));
+      allow delete: if (signedIn() && request.auth.uid == uid);
+      match /notifications/{notificationId} {
+        allow read, update, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn();
+      }
     }
-
-    // =========================================================================
-    // PAIRING & NOTIFICATIONS
-    // =========================================================================
-
-    // Dynamic 6-digit & QR Pairing Tokens
+    match /patients/{uid} {
+      allow read: if patientReader(uid);
+      allow create, update: if (signedIn() && request.auth.uid == uid)
+        || (patientOperator(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'deviceId', 'updatedAt', 'caregiverIds', 'primaryCaregiverUid'
+        ])) || formerCaregiverClearsPatient(uid);
+      allow delete: if (signedIn() && request.auth.uid == uid);
+    }
+    match /admins/{uid} { allow read, write: if false; }
+    match /contacts/{contactId} {
+      allow read: if patientReader(resource.data.get('patientUid', ''))
+        || (signedIn() && request.auth.uid == resource.data.get('caregiverUid', ''));
+      allow create: if patientReader(request.resource.data.get('patientUid', ''));
+      allow update: if samePatient() && patientReader(resource.data.get('patientUid', ''));
+      allow delete: if patientReader(resource.data.get('patientUid', ''))
+        || (signedIn() && request.auth.uid == resource.data.get('caregiverUid', ''));
+    }
     match /pairing_tokens/{tokenId} {
-      allow read, write: if true;
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.get('patientUid', '') == request.auth.uid;
+      allow update, delete: if patientReader(resource.data.get('patientUid', ''));
     }
-
-    // Pairing Requests between Caregivers & Patients
     match /pairing_requests/{requestId} {
-      allow read, write: if true;
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.get('caregiverUid', '') == request.auth.uid
+        && request.resource.data.get('status', '') == 'pending';
+      allow update: if signedIn() && samePatient()
+        && request.resource.data.get('caregiverUid', '') == resource.data.get('caregiverUid', '')
+        && (request.auth.uid == resource.data.get('patientUid', '')
+          || (request.auth.uid == resource.data.get('caregiverUid', '')
+            && request.resource.data.get('status', '') == 'unlinked'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'unlinkedAt'])));
+      allow delete: if signedIn() && (request.auth.uid == resource.data.get('patientUid', '')
+        || request.auth.uid == resource.data.get('caregiverUid', ''));
     }
-
-    // Active Caregiver <-> Patient Links
     match /pairings/{pairingId} {
-      allow read, write: if true;
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == request.resource.data.get('patientUid', '')
+        && request.resource.data.get('status', '') == 'active';
+      allow update: if signedIn() && samePatient()
+        && request.resource.data.get('caregiverUid', '') == resource.data.get('caregiverUid', '')
+        && request.auth.uid == resource.data.get('patientUid', '');
+      allow delete: if signedIn() && (request.auth.uid == resource.data.get('patientUid', '')
+        || request.auth.uid == resource.data.get('caregiverUid', ''));
     }
-
-    // In-App User Notifications & Subcollections
-    match /notifications/{uid} {
-      allow read, write: if true;
-      match /items/{itemId} {
-        allow read, write: if true;
-      }
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
+    match /notifications/{uid}/items/{itemId} {
+      allow read, update, delete: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn();
     }
-
-    // System Alerts & Monitoring
     match /alerts/{alertId} {
-      allow read, write: if true;
+      allow read: if patientReader(resource.data.get('patientUid', ''));
+      allow create: if signedIn();
+      allow update, delete: if false;
     }
-
-    // Audit & System Telemetry Logs
     match /audit_logs/{logId} {
-      allow read, write: if true;
+      allow read: if false;
+      allow create: if signedIn();
+      allow update, delete: if false;
     }
-
-    // =========================================================================
-    // CATCH-ALL (Safe fallback for development and testing)
-    // =========================================================================
-    match /{document=**} {
-      allow read, write: if true;
+    match /settings/{settingId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
+    match /{document=**} { allow read, write: if false; }
   }
 }

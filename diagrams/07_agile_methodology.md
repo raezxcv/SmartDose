@@ -19,7 +19,7 @@ flowchart TD
         P2_1["Hardware Circuit Design<br/>(ESP32, DRV8825, DS3231, IR Sensor, SIM800L)"]
         P2_2["3D CAD Modeling<br/>(10-Compartment Rotary Carousel Chute)"]
         P2_3["Cloud & Database Modeling<br/>(Cloud Firestore Schema & Security Rules)"]
-        P2_4["UI/UX Design Mockups<br/>(Flutter App & React Web Console)"]
+        P2_4["UI/UX Design Mockups<br/>(Flutter Patient & Caregiver App)"]
     end
 
     subgraph Phase3 ["PHASE 3: ITERATIVE DEVELOPMENT SPRINTS"]

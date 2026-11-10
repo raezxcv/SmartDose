@@ -1,0 +1,9 @@
+{
+  "scope": "Fixed central guide, same crop for every image, not selected by pill position",
+  "normalized_region": [
+    0.3,
+    0.25,
+    0.7,
+    0.75
+  ]
+}

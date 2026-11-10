@@ -1,0 +1,894 @@
+{
+  "class_names": {
+    "0": "pill"
+  },
+  "method": "Manual visual review of all 100 contact-sheet images; boxes marked in original image coordinates",
+  "images": {
+    "0001.jpg": {
+      "status": "negative",
+      "note": "No pill visible"
+    },
+    "0002.jpg": {
+      "status": "negative",
+      "note": "No pill visible"
+    },
+    "0003.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        584,
+        312,
+        630,
+        340
+      ],
+      "label": "pill"
+    },
+    "0004.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        560,
+        312,
+        612,
+        340
+      ],
+      "label": "pill"
+    },
+    "0005.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        554,
+        310,
+        604,
+        338
+      ],
+      "label": "pill"
+    },
+    "0006.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        564,
+        346,
+        616,
+        376
+      ],
+      "label": "pill"
+    },
+    "0007.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        562,
+        374,
+        614,
+        402
+      ],
+      "label": "pill"
+    },
+    "0008.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        562,
+        372,
+        614,
+        402
+      ],
+      "label": "pill"
+    },
+    "0009.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        544,
+        354,
+        600,
+        382
+      ],
+      "label": "pill"
+    },
+    "0010.jpg": {
+      "status": "excluded",
+      "reason": "out of focus"
+    },
+    "0011.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        540,
+        248,
+        668,
+        318
+      ],
+      "label": "pill"
+    },
+    "0012.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        410,
+        342,
+        534,
+        400
+      ],
+      "label": "pill"
+    },
+    "0013.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        422,
+        342,
+        544,
+        400
+      ],
+      "label": "pill"
+    },
+    "0014.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        430,
+        354,
+        546,
+        412
+      ],
+      "label": "pill"
+    },
+    "0015.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        432,
+        370,
+        548,
+        428
+      ],
+      "label": "pill"
+    },
+    "0016.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        418,
+        364,
+        530,
+        422
+      ],
+      "label": "pill"
+    },
+    "0017.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        404,
+        364,
+        526,
+        424
+      ],
+      "label": "pill"
+    },
+    "0018.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        398,
+        374,
+        508,
+        434
+      ],
+      "label": "pill"
+    },
+    "0019.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        396,
+        376,
+        516,
+        440
+      ],
+      "label": "pill"
+    },
+    "0020.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        228,
+        388,
+        354,
+        442
+      ],
+      "label": "pill"
+    },
+    "0021.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        250,
+        358,
+        366,
+        418
+      ],
+      "label": "pill"
+    },
+    "0022.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        256,
+        372,
+        368,
+        424
+      ],
+      "label": "pill"
+    },
+    "0023.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        258,
+        372,
+        368,
+        420
+      ],
+      "label": "pill"
+    },
+    "0024.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        268,
+        366,
+        378,
+        418
+      ],
+      "label": "pill"
+    },
+    "0025.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        242,
+        370,
+        358,
+        424
+      ],
+      "label": "pill"
+    },
+    "0026.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        274,
+        404,
+        386,
+        458
+      ],
+      "label": "pill"
+    },
+    "0027.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        242,
+        394,
+        364,
+        458
+      ],
+      "label": "pill"
+    },
+    "0028.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        248,
+        448,
+        368,
+        510
+      ],
+      "label": "pill"
+    },
+    "0029.jpg": {
+      "status": "excluded",
+      "reason": "out of focus"
+    },
+    "0030.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        172,
+        120,
+        252,
+        170
+      ],
+      "label": "pill"
+    },
+    "0031.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        404,
+        232,
+        464,
+        266
+      ],
+      "label": "pill"
+    },
+    "0032.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        444,
+        296,
+        490,
+        330
+      ],
+      "label": "pill"
+    },
+    "0033.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        418,
+        286,
+        474,
+        320
+      ],
+      "label": "pill"
+    },
+    "0034.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        514,
+        400,
+        674,
+        476
+      ],
+      "label": "pill"
+    },
+    "0035.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        600,
+        274,
+        850,
+        422
+      ],
+      "label": "pill"
+    },
+    "0036.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        658,
+        308,
+        944,
+        472
+      ],
+      "label": "pill"
+    },
+    "0037.jpg": {
+      "status": "excluded",
+      "reason": "pill heavily occluded and blurred"
+    },
+    "0038.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        578,
+        252,
+        816,
+        416
+      ],
+      "label": "pill"
+    },
+    "0039.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        670,
+        288,
+        886,
+        440
+      ],
+      "label": "pill"
+    },
+    "0040.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        636,
+        332,
+        856,
+        476
+      ],
+      "label": "pill"
+    },
+    "0041.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        544,
+        330,
+        724,
+        448
+      ],
+      "label": "pill"
+    },
+    "0042.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        508,
+        280,
+        666,
+        378
+      ],
+      "label": "pill"
+    },
+    "0043.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        460,
+        246,
+        628,
+        330
+      ],
+      "label": "pill"
+    },
+    "0044.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        428,
+        338,
+        558,
+        434
+      ],
+      "label": "pill"
+    },
+    "0045.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        408,
+        188,
+        478,
+        298
+      ],
+      "label": "pill"
+    },
+    "0046.jpg": {
+      "status": "excluded",
+      "reason": "out of focus"
+    },
+    "0047.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        290,
+        326,
+        420,
+        516
+      ],
+      "label": "pill"
+    },
+    "0048.jpg": {
+      "status": "excluded",
+      "reason": "pill clipped by image edge"
+    },
+    "0049.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        138,
+        314,
+        310,
+        404
+      ],
+      "label": "pill"
+    },
+    "0050.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        114,
+        338,
+        282,
+        420
+      ],
+      "label": "pill"
+    },
+    "0051.jpg": {
+      "status": "negative",
+      "note": "No pill visible"
+    },
+    "0052.jpg": {
+      "status": "negative",
+      "note": "No pill visible"
+    },
+    "0053.jpg": {
+      "status": "excluded",
+      "reason": "out of focus"
+    },
+    "0054.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        200,
+        366,
+        350,
+        452
+      ],
+      "label": "pill"
+    },
+    "0055.jpg": {
+      "status": "excluded",
+      "reason": "out of focus"
+    },
+    "0056.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        432,
+        340,
+        636,
+        470
+      ],
+      "label": "pill"
+    },
+    "0057.jpg": {
+      "status": "excluded",
+      "reason": "motion blur"
+    },
+    "0058.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        604,
+        198,
+        764,
+        348
+      ],
+      "label": "pill"
+    },
+    "0059.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        520,
+        180,
+        668,
+        296
+      ],
+      "label": "pill"
+    },
+    "0060.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        1004,
+        366,
+        1132,
+        486
+      ],
+      "label": "pill"
+    },
+    "0061.jpg": {
+      "status": "excluded",
+      "reason": "pill occluded by fingers"
+    },
+    "0062.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        474,
+        176,
+        618,
+        290
+      ],
+      "label": "pill"
+    },
+    "0063.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        518,
+        194,
+        608,
+        270
+      ],
+      "label": "pill"
+    },
+    "0064.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        528,
+        208,
+        636,
+        310
+      ],
+      "label": "pill"
+    },
+    "0065.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        488,
+        170,
+        616,
+        268
+      ],
+      "label": "pill"
+    },
+    "0066.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        478,
+        168,
+        604,
+        252
+      ],
+      "label": "pill"
+    },
+    "0067.jpg": {
+      "status": "excluded",
+      "reason": "motion blur"
+    },
+    "0068.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        480,
+        328,
+        616,
+        432
+      ],
+      "label": "pill"
+    },
+    "0069.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        506,
+        402,
+        634,
+        490
+      ],
+      "label": "pill"
+    },
+    "0070.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        498,
+        450,
+        636,
+        548
+      ],
+      "label": "pill"
+    },
+    "0071.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        466,
+        408,
+        622,
+        516
+      ],
+      "label": "pill"
+    },
+    "0072.jpg": {
+      "status": "excluded",
+      "reason": "pill hidden by fingers"
+    },
+    "0073.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        352,
+        84,
+        466,
+        212
+      ],
+      "label": "pill"
+    },
+    "0074.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        382,
+        214,
+        510,
+        372
+      ],
+      "label": "pill"
+    },
+    "0075.jpg": {
+      "status": "excluded",
+      "reason": "pill heavily occluded"
+    },
+    "0076.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        436,
+        206,
+        508,
+        348
+      ],
+      "label": "pill"
+    },
+    "0077.jpg": {
+      "status": "excluded",
+      "reason": "motion blur"
+    },
+    "0078.jpg": {
+      "status": "excluded",
+      "reason": "pill hidden by fingers"
+    },
+    "0079.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        386,
+        266,
+        544,
+        384
+      ],
+      "label": "pill"
+    },
+    "0080.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        326,
+        220,
+        484,
+        322
+      ],
+      "label": "pill"
+    },
+    "0081.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        318,
+        224,
+        482,
+        342
+      ],
+      "label": "pill"
+    },
+    "0082.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        328,
+        278,
+        498,
+        388
+      ],
+      "label": "pill"
+    },
+    "0083.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        332,
+        206,
+        486,
+        296
+      ],
+      "label": "pill"
+    },
+    "0084.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        338,
+        210,
+        488,
+        300
+      ],
+      "label": "pill"
+    },
+    "0085.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        374,
+        202,
+        512,
+        288
+      ],
+      "label": "pill"
+    },
+    "0086.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        378,
+        214,
+        508,
+        294
+      ],
+      "label": "pill"
+    },
+    "0087.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        226,
+        260,
+        378,
+        360
+      ],
+      "label": "pill"
+    },
+    "0088.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        232,
+        326,
+        380,
+        416
+      ],
+      "label": "pill"
+    },
+    "0089.jpg": {
+      "status": "excluded",
+      "reason": "motion blur"
+    },
+    "0090.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        462,
+        200,
+        618,
+        306
+      ],
+      "label": "pill"
+    },
+    "0091.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        460,
+        146,
+        606,
+        256
+      ],
+      "label": "pill"
+    },
+    "0092.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        476,
+        190,
+        614,
+        300
+      ],
+      "label": "pill"
+    },
+    "0093.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        84,
+        202,
+        210,
+        254
+      ],
+      "label": "pill"
+    },
+    "0094.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        594,
+        316,
+        656,
+        350
+      ],
+      "label": "pill"
+    },
+    "0095.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        584,
+        314,
+        784,
+        416
+      ],
+      "label": "pill"
+    },
+    "0096.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        652,
+        310,
+        874,
+        422
+      ],
+      "label": "pill"
+    },
+    "0097.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        692,
+        338,
+        896,
+        430
+      ],
+      "label": "pill"
+    },
+    "0098.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        674,
+        304,
+        860,
+        386
+      ],
+      "label": "pill"
+    },
+    "0099.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        658,
+        252,
+        804,
+        350
+      ],
+      "label": "pill"
+    },
+    "0100.jpg": {
+      "status": "positive",
+      "box_xyxy": [
+        620,
+        302,
+        788,
+        390
+      ],
+      "label": "pill"
+    }
+  }
+}

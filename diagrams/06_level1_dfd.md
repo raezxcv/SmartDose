@@ -11,7 +11,6 @@ This Level 1 Data Flow Diagram decomposes the SmartDose system into six major fu
 graph TB
     subgraph External_Entities ["EXTERNAL ENTITIES"]
         PATIENT["👤 Patient / Caregiver"]
-        ADMIN["👨‍💼 System Admin"]
         CONTACTS["📱 Emergency Contacts"]
     end
 
@@ -32,8 +31,7 @@ graph TB
     end
 
     %% Process 1.0 Flows
-    PATIENT -->|Login / Pair Request| P1
-    ADMIN -->|Pairing Token / Role Config| P1
+    PATIENT -->|Login / Pair Request / Patient Approval| P1
     P1 <-->|Read / Write Profile & Device ID| D1
     P1 -->|Auth Token & Session Status| PATIENT
 

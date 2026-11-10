@@ -1,0 +1,36 @@
+{
+  "one_visible_pill_per_image": true,
+  "boxes_original_pixels": {
+    "1": [
+      702,
+      457,
+      748,
+      474
+    ],
+    "2": [
+      712,
+      455,
+      757,
+      471
+    ],
+    "3": [
+      721,
+      452,
+      766,
+      468
+    ],
+    "4": [
+      718,
+      454,
+      766,
+      470
+    ],
+    "5": [
+      721,
+      455,
+      767,
+      471
+    ]
+  },
+  "scope": "Fresh camera session, never used for training. Five closely spaced photos of one pill, not five independent scenarios."
+}

@@ -1,0 +1,331 @@
+{
+  "model": "/home/admin/smartpill/camera/pill_detector_clean_pills.pt",
+  "training_epoch": null,
+  "image_size": 384,
+  "confidence_threshold": 0.6,
+  "nms_iou": 0.45,
+  "iou_threshold": 0.5,
+  "images": [
+    {
+      "file": "IMG_20261017_170541.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            251.942626953125,
+            472.0240783691406,
+            458.900146484375,
+            589.0836791992188
+          ],
+          "confidence": 0.9528711438179016,
+          "correct": true,
+          "best_unmatched_iou": 0.8312020373377738
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_170543.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            233.6709442138672,
+            463.2366638183594,
+            436.7731628417969,
+            577.3146362304688
+          ],
+          "confidence": 0.8785791397094727,
+          "correct": true,
+          "best_unmatched_iou": 0.8883554932637704
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_170745.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            452.2662658691406,
+            406.5367736816406,
+            682.4279174804688,
+            515.428955078125
+          ],
+          "confidence": 0.7937124371528625,
+          "correct": true,
+          "best_unmatched_iou": 0.8725071611242522
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_170747.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            442.3030700683594,
+            452.4591979980469,
+            691.983154296875,
+            576.6446533203125
+          ],
+          "confidence": 0.7282975316047668,
+          "correct": true,
+          "best_unmatched_iou": 0.8908185624361649
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_170749.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            561.063720703125,
+            399.9750061035156,
+            821.3633422851562,
+            557.3701782226562
+          ],
+          "confidence": 0.8599040508270264,
+          "correct": true,
+          "best_unmatched_iou": 0.7310139623333005
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_170755.jpg",
+      "expected_pills": 1,
+      "missed_pills": 1,
+      "detections": []
+    },
+    {
+      "file": "IMG_20261017_170757.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            274.556396484375,
+            254.1851043701172,
+            485.53662109375,
+            360.8554992675781
+          ],
+          "confidence": 0.8644800186157227,
+          "correct": true,
+          "best_unmatched_iou": 0.8659268517093163
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171038_1.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            524.6328735351562,
+            253.68072509765625,
+            594.2070922851562,
+            321.2731628417969
+          ],
+          "confidence": 0.8612145781517029,
+          "correct": true,
+          "best_unmatched_iou": 0.9411507343988362
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171038_2.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            524.517822265625,
+            255.7095489501953,
+            594.1553344726562,
+            324.01171875
+          ],
+          "confidence": 0.8287369608879089,
+          "correct": true,
+          "best_unmatched_iou": 0.949602304901574
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171038_3.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            521.6537475585938,
+            264.2236328125,
+            590.2528686523438,
+            333.3041076660156
+          ],
+          "confidence": 0.7998691201210022,
+          "correct": true,
+          "best_unmatched_iou": 0.9459687234778108
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171038_4.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            517.7232055664062,
+            272.80084228515625,
+            586.6834106445312,
+            339.9758605957031
+          ],
+          "confidence": 0.8525817394256592,
+          "correct": true,
+          "best_unmatched_iou": 0.9248726581714337
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171038_5.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            512.9082641601562,
+            280.983154296875,
+            585.600341796875,
+            351.8880310058594
+          ],
+          "confidence": 0.8641228079795837,
+          "correct": true,
+          "best_unmatched_iou": 0.9475736522730356
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171038_6.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            517.7042846679688,
+            278.9798278808594,
+            587.3822631835938,
+            350.5838317871094
+          ],
+          "confidence": 0.8637183308601379,
+          "correct": true,
+          "best_unmatched_iou": 0.9512173824243345
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171039.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            517.45458984375,
+            277.3932800292969,
+            587.6099243164062,
+            347.3126220703125
+          ],
+          "confidence": 0.8808355331420898,
+          "correct": true,
+          "best_unmatched_iou": 0.9446736707297247
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171039_1.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            512.3265380859375,
+            281.9382629394531,
+            585.5143432617188,
+            352.9407958984375
+          ],
+          "confidence": 0.8623035550117493,
+          "correct": true,
+          "best_unmatched_iou": 0.9413954599077103
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171039_2.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            517.4360961914062,
+            288.0868225097656,
+            585.7691040039062,
+            355.69873046875
+          ],
+          "confidence": 0.8445568084716797,
+          "correct": true,
+          "best_unmatched_iou": 0.942886108437696
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171039_3.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            514.5739135742188,
+            291.971435546875,
+            585.16748046875,
+            359.5179748535156
+          ],
+          "confidence": 0.8141219019889832,
+          "correct": true,
+          "best_unmatched_iou": 0.9306922634811123
+        }
+      ]
+    },
+    {
+      "file": "IMG_20261017_171229.jpg",
+      "expected_pills": 1,
+      "missed_pills": 1,
+      "detections": []
+    },
+    {
+      "file": "IMG_20261017_172130.jpg",
+      "expected_pills": 1,
+      "missed_pills": 0,
+      "detections": [
+        {
+          "box": [
+            511.7752990722656,
+            419.6069030761719,
+            602.0781860351562,
+            513.0870971679688
+          ],
+          "confidence": 0.7815454602241516,
+          "correct": true,
+          "best_unmatched_iou": 0.8607689547311355
+        }
+      ]
+    }
+  ],
+  "true_positives": 17,
+  "missed_pills": 2,
+  "false_positives": 0
+}

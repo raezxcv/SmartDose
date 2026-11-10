@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   // Shared design tokens
@@ -24,27 +23,65 @@ class AppTheme {
   static const String fontFamilyName = 'PlusJakartaSans';
 
   static TextTheme get _plusJakartaSansTextTheme {
-    final base = GoogleFonts.plusJakartaSansTextTheme(ThemeData.light().textTheme);
+    final base = ThemeData.light().textTheme.apply(fontFamily: fontFamilyName);
     return base.apply(fontFamily: fontFamilyName).copyWith(
-      headlineMedium: base.headlineMedium?.copyWith(fontFamily: fontFamilyName, fontSize: 26, fontWeight: FontWeight.bold, color: textPrimary),
-      titleLarge: base.titleLarge?.copyWith(fontFamily: fontFamilyName, fontSize: 22, fontWeight: FontWeight.bold, color: textPrimary),
-      titleMedium: base.titleMedium?.copyWith(fontFamily: fontFamilyName, fontSize: 18, fontWeight: FontWeight.w600, color: textPrimary),
-      bodyLarge: base.bodyLarge?.copyWith(fontFamily: fontFamilyName, fontSize: 18, color: textPrimary),
-      bodyMedium: base.bodyMedium?.copyWith(fontFamily: fontFamilyName, fontSize: 16, color: textSecondary),
-      labelLarge: base.labelLarge?.copyWith(fontFamily: fontFamilyName, fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-    );
+          headlineMedium: base.headlineMedium?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: textPrimary),
+          titleLarge: base.titleLarge?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: textPrimary),
+          titleMedium: base.titleMedium?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: textPrimary),
+          bodyLarge: base.bodyLarge?.copyWith(
+              fontFamily: fontFamilyName, fontSize: 18, color: textPrimary),
+          bodyMedium: base.bodyMedium?.copyWith(
+              fontFamily: fontFamilyName, fontSize: 16, color: textSecondary),
+          labelLarge: base.labelLarge?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.white),
+        );
   }
 
   static TextTheme get _darkPlusJakartaSansTextTheme {
-    final base = GoogleFonts.plusJakartaSansTextTheme(ThemeData.dark().textTheme);
+    final base = ThemeData.dark().textTheme.apply(fontFamily: fontFamilyName);
     return base.apply(fontFamily: fontFamilyName).copyWith(
-      headlineMedium: base.headlineMedium?.copyWith(fontFamily: fontFamilyName, fontSize: 26, fontWeight: FontWeight.bold, color: textPrimaryDark),
-      titleLarge: base.titleLarge?.copyWith(fontFamily: fontFamilyName, fontSize: 22, fontWeight: FontWeight.bold, color: textPrimaryDark),
-      titleMedium: base.titleMedium?.copyWith(fontFamily: fontFamilyName, fontSize: 18, fontWeight: FontWeight.w600, color: textPrimaryDark),
-      bodyLarge: base.bodyLarge?.copyWith(fontFamily: fontFamilyName, fontSize: 18, color: textPrimaryDark),
-      bodyMedium: base.bodyMedium?.copyWith(fontFamily: fontFamilyName, fontSize: 16, color: textSecondaryDark),
-      labelLarge: base.labelLarge?.copyWith(fontFamily: fontFamilyName, fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-    );
+          headlineMedium: base.headlineMedium?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: textPrimaryDark),
+          titleLarge: base.titleLarge?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: textPrimaryDark),
+          titleMedium: base.titleMedium?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: textPrimaryDark),
+          bodyLarge: base.bodyLarge?.copyWith(
+              fontFamily: fontFamilyName, fontSize: 18, color: textPrimaryDark),
+          bodyMedium: base.bodyMedium?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 16,
+              color: textSecondaryDark),
+          labelLarge: base.labelLarge?.copyWith(
+              fontFamily: fontFamilyName,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.white),
+        );
   }
 
   static ThemeData get lightTheme {
@@ -97,8 +134,12 @@ class AppTheme {
           backgroundColor: primaryEmerald,
           foregroundColor: Colors.white,
           minimumSize: const Size(double.infinity, 54),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: const TextStyle(fontFamily: fontFamilyName, fontSize: 18, fontWeight: FontWeight.bold),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(
+              fontFamily: fontFamilyName,
+              fontSize: 18,
+              fontWeight: FontWeight.bold),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
@@ -161,8 +202,12 @@ class AppTheme {
           backgroundColor: primaryEmerald,
           foregroundColor: Colors.white,
           minimumSize: const Size(double.infinity, 54),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.bold),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(
+              fontFamily: 'PlusJakartaSans',
+              fontSize: 18,
+              fontWeight: FontWeight.bold),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(

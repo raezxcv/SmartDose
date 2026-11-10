@@ -1,0 +1,1 @@
+Back up this entire folder securely. The keystore and signing settings are required to update SmartDose release APKs. Do not commit or share these files. If this project moves, update storeFile in android/key.properties to the new absolute keystore path.

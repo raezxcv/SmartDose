@@ -1,56 +1,39 @@
 #!/usr/bin/env bash
-# ═══════════════════════════════════════════════════════════════════════
-#  SmartDose – Raspberry Pi Stream Startup Script
-#  Installs cloudflared (if missing), Python deps, then starts streaming.
-#
-#  Usage:
-#    chmod +x start_stream.sh
-#    bash start_stream.sh
-#
-#  To auto-start on boot, add to /etc/rc.local (before exit 0):
-#    /home/pi/SmartDose/raspberry_pi/start_stream.sh &
-# ═══════════════════════════════════════════════════════════════════════
-set -e
-
+set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CLOUDFLARED="/usr/local/bin/cloudflared"
-
-echo ""
-echo "  ╔══════════════════════════════════════╗"
-echo "  ║   SmartDose CCTV Stream Launcher     ║"
-echo "  ╚══════════════════════════════════════╝"
-echo ""
-
-# ── 1. Install cloudflared if not present ───────────────────────────────
-if ! command -v cloudflared &>/dev/null; then
-    echo "[1/3] Installing cloudflared…"
-    ARCH=$(uname -m)
-    case "$ARCH" in
-        aarch64) BIN="cloudflared-linux-arm64" ;;
-        armv7l)  BIN="cloudflared-linux-arm"   ;;
-        x86_64)  BIN="cloudflared-linux-amd64" ;;
-        *)
-            echo "ERROR: Unsupported architecture: $ARCH"
-            exit 1
-            ;;
-    esac
-    curl -fsSL \
-        "https://github.com/cloudflare/cloudflared/releases/latest/download/${BIN}" \
-        -o "$CLOUDFLARED"
-    chmod +x "$CLOUDFLARED"
-    echo "  cloudflared installed at $CLOUDFLARED"
-else
-    echo "[1/3] cloudflared already installed ✓"
-fi
-
-# ── 2. Install Python dependencies ─────────────────────────────────────
-echo "[2/3] Checking Python dependencies…"
-pip3 install --quiet --break-system-packages firebase-admin picamera2 2>/dev/null || \
-pip3 install --quiet firebase-admin picamera2 2>/dev/null || true
-echo "  Python deps ready ✓"
-
-# ── 3. Start the stream server ──────────────────────────────────────────
-echo "[3/3] Starting SmartDose stream server…"
-echo ""
 cd "$SCRIPT_DIR"
-exec python3 camera_stream.py
+if [[ -f .env ]]; then
+    set -a
+    source .env
+    set +a
+fi
+export PATH="$HOME/.local/bin:$PATH"
+if [[ -x venv/bin/python ]]; then
+    PYTHON=venv/bin/python
+elif [[ ! -x .venv/bin/python ]]; then
+    if ! python3 -c 'import cv2' 2>/dev/null; then
+        echo 'Install camera dependencies first: sudo apt install python3-opencv python3-venv'
+        exit 1
+    fi
+    python3 -m venv --system-site-packages .venv
+    PYTHON=.venv/bin/python
+else
+    PYTHON=.venv/bin/python
+fi
+if ! "$PYTHON" -c 'import firebase_admin, cv2, ultralytics; from google.cloud.firestore_v1.base_query import FieldFilter; from importlib.metadata import version; assert (2,11) <= tuple(int(p) for p in version("google-cloud-firestore").split(".")[:2]) < (3,0)' 2>/dev/null; then
+    "$PYTHON" -m pip install --disable-pip-version-check -r requirements.txt
+fi
+if [[ -z "${SMARTDOSE_PUBLIC_URL:-}" ]] && ! command -v cloudflared >/dev/null; then
+    case "$(uname -m)" in
+        aarch64) BIN=cloudflared-linux-arm64 ;;
+        armv7l|armv6l) BIN=cloudflared-linux-arm ;;
+        x86_64) BIN=cloudflared-linux-amd64 ;;
+        *) echo 'Unsupported architecture; install cloudflared manually'; exit 1 ;;
+    esac
+    mkdir -p "$HOME/.local/bin"
+    curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/$BIN" \
+        -o "$HOME/.local/bin/cloudflared.download"
+    chmod +x "$HOME/.local/bin/cloudflared.download"
+    mv "$HOME/.local/bin/cloudflared.download" "$HOME/.local/bin/cloudflared"
+fi
+exec "$PYTHON" -u camera_stream.py

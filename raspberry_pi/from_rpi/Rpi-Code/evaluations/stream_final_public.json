@@ -1,0 +1,45 @@
+{
+  "url": "https://preston-libraries-laptops-nicole.trycloudflare.com/stream",
+  "clients": [
+    {
+      "slow_reader": false,
+      "frames": 72,
+      "fps": 9.82,
+      "megabits_per_second": 0.969,
+      "mean_frame_age_ms": 641.8,
+      "max_frame_age_ms": 1160.2,
+      "skipped_frames": 0,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 72,
+      "fps": 9.87,
+      "megabits_per_second": 0.968,
+      "mean_frame_age_ms": 691.9,
+      "max_frame_age_ms": 1267.2,
+      "skipped_frames": 0,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 72,
+      "fps": 9.89,
+      "megabits_per_second": 0.973,
+      "mean_frame_age_ms": 642.0,
+      "max_frame_age_ms": 1162.9,
+      "skipped_frames": 0,
+      "error": null
+    },
+    {
+      "slow_reader": false,
+      "frames": 72,
+      "fps": 9.79,
+      "megabits_per_second": 0.965,
+      "mean_frame_age_ms": 740.5,
+      "max_frame_age_ms": 1201.1,
+      "skipped_frames": 0,
+      "error": null
+    }
+  ]
+}
