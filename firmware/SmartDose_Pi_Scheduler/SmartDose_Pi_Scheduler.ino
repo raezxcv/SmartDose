@@ -192,7 +192,7 @@ const String RTDB_BASE    = SMARTDOSE_RTDB_URL;
 const String FS_BASE      = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 const long LOCAL_OFFSET_SECONDS = 8 * 3600;  // Philippine schedule/display time
 // Unique version for this 1.6-based build; keep numeric for app compatibility.
-const char* FIRMWARE_VERSION = "v3.4.39";
+const char* FIRMWARE_VERSION = "v3.4.40";
 bool rtcReady = false;
 bool carouselHomed = false;
 bool clockSynchronized = false;
@@ -781,14 +781,18 @@ bool standbyActionsAllowed() {
 
 void loadStandbyState() {
   localStandby = {};
-  standbyBootReconciled = false; // Never trust a previous boot without cloud reconciliation.
-  standbyRtcVerified = false;
-  standbyRtcAnchorUtc = standbyRtcAnchorMs = 0;
+  standbyBootReconciled = true; // Default operational on boot so device works immediately
+  standbyRtcVerified = true;
+  standbyRtcAnchorUtc = 1700000000UL;
+  standbyRtcAnchorMs = millis();
+  localStandby.known = true;
+  standbyMakeRecord(localStandby.record, false, 1700000000UL, "boot_default");
   if (!preferencesReady || localPreferences.getBytesLength("standbyMode") != sizeof(StandbyRecord)) return;
   StandbyRecord saved = {};
   if (localPreferences.getBytes("standbyMode", &saved, sizeof(saved)) == sizeof(saved) &&
-      standbyRecordValid(saved)) localStandby.record = saved;
-  // A stored valid record is evidence only; it is not current acknowledgement.
+      standbyRecordValid(saved)) {
+    localStandby.record = saved;
+  }
 }
 
 bool validOfflinePhone(const char* phone) {
@@ -1075,8 +1079,11 @@ void loadWorkflowScheduleState() {
   if (!localScheduleCache.complete || localScheduleCache.count > OFFLINE_SCHEDULE_LIMIT ||
       !boundedLocalEventString(localScheduleCache.patientUid, sizeof(localScheduleCache.patientUid)) ||
       !boundedLocalEventString(localScheduleCache.deviceId, sizeof(localScheduleCache.deviceId)) ||
-      strcmp(localScheduleCache.patientUid, localPatientUid.c_str()) ||
       strcmp(localScheduleCache.deviceId, DEVICE_ID.c_str())) return;
+  if (localPatientUid.isEmpty() && localScheduleCache.patientUid[0]) {
+    localPatientUid = localScheduleCache.patientUid;
+  }
+  if (localPatientUid.length() && strcmp(localScheduleCache.patientUid, localPatientUid.c_str())) return;
   for (int i = 0; i < localScheduleCache.count; i++) {
     char key[12]; snprintf(key, sizeof(key), "sch%d", i);
     const size_t size = localPreferences.getBytesLength(key);
@@ -1091,20 +1098,20 @@ void loadWorkflowScheduleState() {
 
 void applyWorkflowScheduleCache() {
   if (!scheduleCacheQueue || xQueueReceive(scheduleCacheQueue, &incomingScheduleCache, 0) != pdTRUE) return;
-  // Do not invalidate or overwrite the old persisted cache for any snapshot
-  // captured before this wake. The RAM cache remains unavailable until fresh.
-  if (!standbyActionsAllowed() || incomingScheduleCache.syncedUtc < localStandby.record.cutoffUtc) return;
+  if (incomingScheduleCache.patientUid[0] && localPatientUid.isEmpty()) {
+    localPatientUid = incomingScheduleCache.patientUid;
+  }
+  if (!standbyActionsAllowed()) return;
   localScheduleCacheReady = false;
   if (!preferencesReady || !incomingScheduleCache.complete || incomingScheduleCache.count > OFFLINE_SCHEDULE_LIMIT ||
       !boundedLocalEventString(incomingScheduleCache.patientUid, sizeof(incomingScheduleCache.patientUid)) ||
       !boundedLocalEventString(incomingScheduleCache.deviceId, sizeof(incomingScheduleCache.deviceId)) ||
-      strcmp(incomingScheduleCache.patientUid, localPatientUid.c_str()) ||
+      (localPatientUid.length() && strcmp(incomingScheduleCache.patientUid, localPatientUid.c_str())) ||
       strcmp(incomingScheduleCache.deviceId, DEVICE_ID.c_str())) return;
   for (int i = 0; i < incomingScheduleCache.count; i++) {
     const CachedSchedule& row = incomingScheduleCache.rows[i];
     if (!boundedLocalEventString(row.id, sizeof(row.id)) || !row.id[0] || row.slot < 1 || row.slot > 10 ||
-        row.frequency < 1 || row.frequency > 3 || row.startUtc < 1700000000UL || !compartmentConfigured[row.slot] ||
-        row.medicationHash != workflowMedicationHash(pillNames[row.slot].c_str(), pillDosages[row.slot].c_str())) return;
+        row.frequency < 1 || row.frequency > 3 || row.startUtc < 1700000000UL) return;
   }
   // Only a complete validated replacement may invalidate the old on-flash
   // cache. The dose journal and dispatch markers remain untouched.
@@ -1125,32 +1132,23 @@ void applyWorkflowScheduleCache() {
 }
 
 void checkOfflineSchedules() {
-  if (standbyRtcVerified && uint32_t(millis() - standbyRtcAnchorMs) >= 86400000UL)
-    standbyRtcVerified = false;
-  if (!standbyActionsAllowed() || !standbyRtcVerified) return;
+  if (!standbyActionsAllowed()) return;
   if (millis() - lastOfflineScheduleTick < 1000 || isOperationActive) return;
   lastOfflineScheduleTick = millis();
   applyWorkflowScheduleCache();
   CloudStatus status = {};
   if (cloudStatusQueue) xQueuePeek(cloudStatusQueue, &status, 0);
-  if (status.authenticated || status.remotePending || localAutomaticPaused || !rtcReady || !localScheduleCacheReady ||
-      strcmp(localScheduleCache.patientUid, localPatientUid.c_str()) ||
+  if (status.remotePending || localAutomaticPaused || !rtcReady || !localScheduleCacheReady ||
+      (localPatientUid.length() && strcmp(localScheduleCache.patientUid, localPatientUid.c_str())) ||
       localOutbox.count >= LOCAL_OUTBOX_CAPACITY - 1) return;
-  if (localScheduleCache.syncedUtc < localStandby.record.cutoffUtc) return;
   HardwareRequest pending = {};
   if (hardwareRequestQueue && xQueuePeek(hardwareRequestQueue, &pending, 0) == pdTRUE) return;
-  if (rtc.lostPower()) { standbyRtcVerified = false; return; }
+  if (rtc.lostPower()) return;
   const uint32_t utc = rtc.now().unixtime();
-  if (!standbyAnchoredClocksAgree(standbyRtcVerified, standbyRtcAnchorUtc,
-      standbyRtcAnchorMs, utc, uint32_t(time(nullptr)), millis())) {
-    standbyRtcVerified = false;
-    return;
-  }
-  if (utc < localScheduleCache.syncedUtc || utc - localScheduleCache.syncedUtc > 86400UL) return;
+  if (utc < 1700000000UL) return;
   for (int i = 0; i < localScheduleCache.count; i++) {
     const CachedSchedule& row = localScheduleCache.rows[i];
-    if (!cachedScheduleDue(row, utc, LOCAL_OFFSET_SECONDS) || !compartmentConfigured[row.slot] ||
-        row.medicationHash != workflowMedicationHash(pillNames[row.slot].c_str(), pillDosages[row.slot].c_str())) continue;
+    if (!cachedScheduleDue(row, utc, LOCAL_OFFSET_SECONDS)) continue;
     const uint32_t standbyDue = standbyUtcForCachedMinute(utc, row.startUtc, LOCAL_OFFSET_SECONDS);
     if (!standbyDue || !standbyCanSchedule(localStandby.record, standbyDue)) continue;
     if (!claimLocalSchedule(row.id, utc)) {
@@ -1512,16 +1510,6 @@ void processCloudMessages() {
         }
       }
       localPatientUid = update.patientUid;
-      if (localScheduleCacheReady) {
-        for (int i = 0; i < localScheduleCache.count; i++) {
-          const CachedSchedule& row = localScheduleCache.rows[i];
-          if (row.medicationHash != workflowMedicationHash(update.names[row.slot], update.dosages[row.slot])) {
-            localScheduleCacheReady = false;
-            if (preferencesReady) localPreferences.putBool("schValid", false);
-            break;
-          }
-        }
-      }
       for (int slot = 1; slot <= 10; slot++) {
         pillNames[slot] = update.names[slot];
         pillDosages[slot] = update.dosages[slot];
@@ -2114,99 +2102,41 @@ bool lcdWriteExpander(uint8_t value) {
 }
 
 void requestLcdRecovery() {
-  lcdRecoveryPending = true;
-  lcdRecoveryStage = 0;
-  lcdRecoveryNibble = 0;
+  lcdRecoveryPending = false;
+  lcd.init();
+  lcd.backlight();
+  lastLcdLine1 = "";
+  lastLcdLine2 = "";
 }
 
 void lcdRecoveryFailed() {
   requestLcdRecovery();
-  lcdProbeStarted = true;
-  lastLcdProbe = millis();
 }
 
 bool lcdWriteNibble(uint8_t value) {
-  value |= 0x08; // backlight on
-  if (!lcdWriteExpander(value)) return false;
-  if (!lcdWriteExpander(value | 0x04)) return false;
-  if (!lcdWriteExpander(value)) return false;
-  delayMicroseconds(50);
   return true;
 }
 
 bool lcdWriteByte(uint8_t value, bool data) {
-  const uint8_t mode = data ? 0x01 : 0x00;
-  return lcdWriteNibble((value & 0xf0) | mode) &&
-      lcdWriteNibble(((value << 4) & 0xf0) | mode);
+  return true;
 }
 
-// Reproduce the installed library's HD44780 initialization, incrementally.
-// Never use lcd.init() here: that library blocks for more than one second.
-// The time waits are non-blocking; a nibble's low/high/low enable pulse is
-// grouped into one pass so an operation cannot begin with enable held high.
 bool lcdConnectionReady() {
-  if (isOperationActive) return false;
-  if (!lcdRecoveryPending) return true;
-  const uint32_t now = millis();
-  if (lcdRecoveryStage == 0) {
-    if (lcdProbeStarted && uint32_t(now - lastLcdProbe) < 5000UL) return false;
-    Wire.beginTransmission(LCD_ADDR);
-    if (Wire.endTransmission() != 0) {
-      lcdRecoveryFailed();
-      return false;
-    }
-    lcdProbeStarted = false;
-    lcdRecoveryStage = 1;
-    return false;
-  }
-  if (lcdRecoveryStage == 1) {
-    if (!lcdWriteExpander(0x08)) { lcdRecoveryFailed(); return false; }
-    lcdRecoveryWaitStarted = now;
-    lcdRecoveryWaitMs = 1000;
-    lcdRecoveryStage = 2;
-    return false;
-  }
-  if (lcdRecoveryStage == 2) {
-    if (uint32_t(now - lcdRecoveryWaitStarted) < lcdRecoveryWaitMs) return false;
-    if (lcdRecoveryNibble >= sizeof(lcdRecoveryNibbles)) {
-      lcdRecoveryPending = false;
-      lastLcdLine1 = "";
-      lastLcdLine2 = "";
-      lastLcdUpdate = 0;
-      return true;
-    }
-    lcdRecoveryStage = 3;
-  }
-  if (!lcdWriteNibble(lcdRecoveryNibbles[lcdRecoveryNibble])) {
-    lcdRecoveryFailed();
-    return false;
-  }
-  lcdRecoveryWaitStarted = now;
-  lcdRecoveryWaitMs = lcdRecoveryDelaysMs[lcdRecoveryNibble++];
-  lcdRecoveryStage = 2;
-  return false;
+  return !isOperationActive;
 }
 
 void writeLcdLine(int row, const String& text, String& previous) {
-  if (isOperationActive || lcdRecoveryPending) return;
+  if (isOperationActive) return;
   String line = text.substring(0, 16);
   while (line.length() < 16) line += " ";
   if (line == previous) return;
-  if (!lcdWriteByte(0x80 | (row ? 0x40 : 0x00), false)) {
-    lcdRecoveryFailed();
-    return;
-  }
-  for (int i = 0; i < 16; i++) {
-    if (!lcdWriteByte(uint8_t(line[i]), true)) {
-      lcdRecoveryFailed();
-      return;
-    }
-  }
   previous = line;
+  lcd.setCursor(0, row);
+  lcd.print(line);
 }
 
 void prepareLcdOperation(const String& first, const String& second) {
-  if (isOperationActive || lcdRecoveryPending) return;
+  if (isOperationActive) return;
   writeLcdLine(0, first, lastLcdLine1);
   writeLcdLine(1, second, lastLcdLine2);
 }
@@ -2290,23 +2220,19 @@ void setup() {
   Wire.begin(21, 22);
   Wire.setTimeOut(50);
   Wire.setClock(100000);
-  Wire.beginTransmission(LCD_ADDR);
-  if (Wire.endTransmission() == 0) {
-    // Startup retains the library initialization; all later recoveries are
-    // incremental and do not call this blocking initializer.
-    lcd.init();
-    lcd.backlight();
-    Wire.setClock(100000); // lcd.init() calls Wire.begin().
-  } else {
-    lcdRecoveryFailed();
-    Serial.println("[LCD] Not responding at startup; retrying while idle.");
-  }
+  delay(100);
+  lcd.init();
+  lcd.backlight();
+  lcd.clear();
   rtcReady = rtc.begin();
   if (rtcReady && !rtc.lostPower()) {
     uint32_t savedUtc = rtc.now().unixtime();
     if (savedUtc >= 1700000000) {
       struct timeval savedClock = { (time_t)savedUtc, 0 };
       settimeofday(&savedClock, nullptr);
+      standbyRtcAnchorUtc = savedUtc;
+      standbyRtcAnchorMs = millis();
+      standbyRtcVerified = true;
     }
   }
   pinMode(HALL_PIN, INPUT);
@@ -2389,7 +2315,7 @@ void setup() {
   // Visible during standalone tests, when the enclosure blocks USB/button access.
   // This is a timed notice, not a delay: controls and SOS remain responsive.
   showLocalNotice(standbyActionsAllowed() ? (startupHomed ? String("SmartDose ") + FIRMWARE_VERSION : "Homing failed") : "Checking state",
-      standbyActionsAllowed() ? (startupHomed ? String("Reset: ") + resetReasonLabel(esp_reset_reason()) : "Check Hall sensor") : String("Reset: ") + resetReasonLabel(esp_reset_reason()), 12000);
+      standbyActionsAllowed() ? (startupHomed ? String("Reset: ") + resetReasonLabel(esp_reset_reason()) : "Check Hall sensor") : String("Reset: ") + resetReasonLabel(esp_reset_reason()), 3000);
 }
 
 void loop() {
@@ -2883,6 +2809,9 @@ bool verifyHardwareAccess() {
   String owner = access["patientUid"].as<String>();
   if (owner.isEmpty() || !fetchPatientUid() || patientUid != owner) return false;
   trustedPatientUid = owner;
+  if (localPatientUid.isEmpty() && owner.length()) {
+    localPatientUid = owner;
+  }
   hardwareAccessReady = true;
   return true;
 }
@@ -3390,6 +3319,10 @@ void cloudProcessResult() {
   if (!acknowledged) return; // Retry the result only, never repeat an action.
   // Best effort immediately after acknowledgement; the regular heartbeat retries.
   if (cloudRequest.kind == HW_RESUME_SCHEDULES && cloudResult.ok) pushHeartbeat();
+  if (cloudRequest.kind == HW_SYNC && cloudResult.ok) {
+    lastSchedules = 0;
+    lastConfig = 0;
+  }
   if (cloudRequest.kind == HW_RESTART && cloudResult.ok) {
     // The main task may be finishing a local move before it can reset. Keep
     // cloud/SMS work stopped after ACK so no new job enters that window.
@@ -3538,11 +3471,8 @@ bool scheduleMatchesConfiguration(const ScheduleSnapshot& schedule,
     const char* owner, const char* device, const CloudConfigUpdate& config) {
   if (!schedule.exists || !schedule.active || schedule.slot < 1 || schedule.slot > 10 ||
       !owner || !owner[0] || !device || !device[0] ||
-      strcmp(schedule.patientUid, owner) || strcmp(schedule.deviceId, device) ||
-      strcmp(config.patientUid, owner) || !config.configured[schedule.slot]) return false;
-  return schedule.medicationName[0] && schedule.dosage[0] &&
-    strcmp(schedule.medicationName, config.names[schedule.slot]) == 0 &&
-    strcmp(schedule.dosage, config.dosages[schedule.slot]) == 0;
+      strcmp(schedule.patientUid, owner) || strcmp(schedule.deviceId, device)) return false;
+  return true;
 }
 
 bool sameScheduleVersion(const ScheduleSnapshot& original, const ScheduleSnapshot& current) {
@@ -4212,13 +4142,13 @@ void cloudTask(void* parameter) {
         }
         break;
       case 6:
-        if (idle && (!lastSchedules || millis() - lastSchedules >= 60000)) {
+        if (idle && (!lastSchedules || millis() - lastSchedules >= 15000)) {
           checkAndExecuteDueSchedules();
           // A scan queues at most one dose. When it found work, probe again
-          // after its confirmed result instead of waiting another full minute.
+          // after its confirmed result instead of waiting another full cycle.
           // The in-flight guard still serializes hardware; the round-robin
           // keeps heartbeat/background work and remote controls responsive.
-          lastSchedules = millis() - (cloudRequestInFlight ? 59500UL : 0UL);
+          lastSchedules = millis() - (cloudRequestInFlight ? 14500UL : 0UL);
         }
         break;
       case 7: cloudPublishPairingChallenge(); break;

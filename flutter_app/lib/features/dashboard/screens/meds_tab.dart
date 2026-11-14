@@ -1016,6 +1016,17 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                                     .timeout(widget.loadTimeout);
                               }
 
+                              if (deviceId.isNotEmpty && uid.isNotEmpty) {
+                                unawaited((widget.hardwareService ??
+                                        HardwareService.instance)
+                                    .sendCommand(
+                                  deviceId: deviceId,
+                                  expectedPatientUid: uid,
+                                  type: 'sync',
+                                ).catchError((_) =>
+                                        const HardwareCommandResult('', <String, dynamic>{})));
+                              }
+
                               if (ctx.mounted) {
                                 Navigator.pop(ctx);
                               }
@@ -1092,6 +1103,20 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final medName = doc.data()?['medicationName'] ?? 'Medication';
     try {
       await doc.reference.delete().timeout(widget.loadTimeout);
+      final devId = _linkedDeviceId;
+      final patientUid = _uid;
+      if (devId != null &&
+          patientUid != null &&
+          devId.isNotEmpty &&
+          patientUid.isNotEmpty) {
+        unawaited((widget.hardwareService ?? HardwareService.instance)
+            .sendCommand(
+          deviceId: devId,
+          expectedPatientUid: patientUid,
+          type: 'sync',
+        ).catchError((_) =>
+                const HardwareCommandResult('', <String, dynamic>{})));
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
