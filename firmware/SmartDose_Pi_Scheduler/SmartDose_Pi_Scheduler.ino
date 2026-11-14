@@ -2687,6 +2687,8 @@ static char cloudLastCompletedEvent[64] = {};
 static unsigned long cloudLastResultTry = 0;
 static unsigned long cloudLastEventTry = 0;
 static unsigned long cloudLastDirtyTry = 0;
+static unsigned long lastConfig = 0;
+static unsigned long lastSchedules = 0;
 static SmsJob cloudSmsJob = {};
 static SmsResult cloudSmsResult = {};
 static bool cloudSmsInFlight = false;
@@ -4043,7 +4045,7 @@ bool cloudQueueStandbyRequest() {
 void cloudTask(void* parameter) {
   (void)parameter;
   unsigned long lastWifi = 0, lastCloudHeartbeat = 0, lastCommands = 0;
-  unsigned long lastConfig = 0, lastSchedules = 0, lastSms = 0, lastClock = 0;
+  unsigned long lastSms = 0, lastClock = 0;
   unsigned long lastContacts = 0, lastStandbyPoll = 0;
   uint8_t backgroundSlot = 0;
   bool registered = false, hadWifi = false, standbyTransitionPending = false;
