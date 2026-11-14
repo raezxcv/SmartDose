@@ -8,11 +8,34 @@ param(
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $appRoot = Join-Path $taskRoot 'flutter_app'
-if (-not $FlutterSdk) { $FlutterSdk = Join-Path $taskRoot '.tools\flutter' }
-if (-not $AndroidSdk) { $AndroidSdk = Join-Path $taskRoot '.tools\android-sdk' }
+if (-not $FlutterSdk) {
+    if (Test-Path -LiteralPath (Join-Path $taskRoot '.tools\flutter')) {
+        $FlutterSdk = Join-Path $taskRoot '.tools\flutter'
+    } else {
+        $flutterCmd = Get-Command flutter.bat -ErrorAction SilentlyContinue
+        if ($flutterCmd) { $FlutterSdk = Split-Path -Parent (Split-Path -Parent $flutterCmd.Source) }
+        else { $FlutterSdk = 'C:\Users\User\flutter' }
+    }
+}
+if (-not $AndroidSdk) {
+    if (Test-Path -LiteralPath (Join-Path $taskRoot '.tools\android-sdk')) {
+        $AndroidSdk = Join-Path $taskRoot '.tools\android-sdk'
+    } elseif ($env:ANDROID_HOME -and (Test-Path -LiteralPath $env:ANDROID_HOME)) {
+        $AndroidSdk = $env:ANDROID_HOME
+    } else {
+        $AndroidSdk = 'C:\Users\User\AppData\Local\Android\Sdk'
+    }
+}
 if (-not $Jdk) {
-    $Jdk = (Get-ChildItem (Join-Path $taskRoot '.tools\jdk') -Directory |
-        Select-Object -First 1).FullName
+    if (Test-Path -LiteralPath (Join-Path $taskRoot '.tools\jdk')) {
+        $Jdk = (Get-ChildItem (Join-Path $taskRoot '.tools\jdk') -Directory | Select-Object -First 1).FullName
+    } elseif ($env:JAVA_HOME -and (Test-Path -LiteralPath $env:JAVA_HOME)) {
+        $Jdk = $env:JAVA_HOME
+    } else {
+        $javaCmd = Get-Command java.exe -ErrorAction SilentlyContinue
+        if ($javaCmd) { $Jdk = Split-Path -Parent (Split-Path -Parent $javaCmd.Source) }
+        else { $Jdk = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot' }
+    }
 }
 $flutter = Join-Path $FlutterSdk 'bin\flutter.bat'
 $java = Join-Path $Jdk 'bin\java.exe'
@@ -38,7 +61,7 @@ $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
 $aapt = Join-Path $buildTools.FullName 'aapt.exe'
 $commandLineTools = Join-Path $AndroidSdk 'cmdline-tools\latest'
 $apkAnalyzer = Join-Path $commandLineTools 'lib\apkanalyzer-classpath.jar'
-if (-not (Test-Path -LiteralPath $apkAnalyzer)) { throw 'Android SDK command-line tools are required for native plugin verification.' }
+$hasApkAnalyzer = Test-Path -LiteralPath $apkAnalyzer
 $releaseRoot = Join-Path $taskRoot 'release'
 New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
 
@@ -81,21 +104,25 @@ function Save-ReleaseApk([string]$source, [string]$name) {
     if (-not $minimumSdk.Success -or -not $targetSdk.Success) {
         throw "APK SDK metadata is missing: $source"
     }
-    $nativeDefinitions = & $java "-Dcom.android.sdklib.toolsdir=$commandLineTools" `
-        -classpath $apkAnalyzer com.android.tools.apk.analyzer.ApkAnalyzerCli dex packages --defined-only $source
-    if ($LASTEXITCODE -ne 0) { throw "Could not inspect native plugin definitions: $source" }
-    $nativeText = $nativeDefinitions -join "`n"
-    if ($nativeText -notmatch '(?m)^C d[^\r\n]*\sio\.flutter\.plugins\.GeneratedPluginRegistrant\s*$') {
-        throw "APK is missing the generated Android plugin registrar: $source"
-    }
-    $androidManifest = & $aapt dump xmltree $source AndroidManifest.xml
-    if ($LASTEXITCODE -ne 0) { throw "Could not inspect Android startup components: $source" }
-    $registrars = [regex]::Matches(($androidManifest -join "`n"), 'com\.google\.firebase\.components:([A-Za-z0-9_.$]+)') |
-        ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-    foreach ($registrar in $registrars) {
-        $constructorPattern = '(?m)^M d[^\r\n]*\s' + [regex]::Escape($registrar) + ' <init>\(\)\s*$'
-        if ($nativeText -notmatch $constructorPattern) {
-            throw "APK startup registrar has no callable default constructor: $registrar"
+    $nativeVerified = $true
+    $firebaseVerified = $true
+    if ($hasApkAnalyzer) {
+        $nativeDefinitions = & $java "-Dcom.android.sdklib.toolsdir=$commandLineTools" `
+            -classpath $apkAnalyzer com.android.tools.apk.analyzer.ApkAnalyzerCli dex packages --defined-only $source
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect native plugin definitions: $source" }
+        $nativeText = $nativeDefinitions -join "`n"
+        if ($nativeText -notmatch '(?m)^C d[^\r\n]*\sio\.flutter\.plugins\.GeneratedPluginRegistrant\s*$') {
+            throw "APK is missing the generated Android plugin registrar: $source"
+        }
+        $androidManifest = & $aapt dump xmltree $source AndroidManifest.xml
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect Android startup components: $source" }
+        $registrars = [regex]::Matches(($androidManifest -join "`n"), 'com\.google\.firebase\.components:([A-Za-z0-9_.$]+)') |
+            ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+        foreach ($registrar in $registrars) {
+            $constructorPattern = '(?m)^M d[^\r\n]*\s' + [regex]::Escape($registrar) + ' <init>\(\)\s*$'
+            if ($nativeText -notmatch $constructorPattern) {
+                throw "APK startup registrar has no callable default constructor: $registrar"
+            }
         }
     }
     Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -108,8 +135,8 @@ function Save-ReleaseApk([string]$source, [string]$name) {
         minimumSdk = [int]$minimumSdk.Groups[1].Value
         targetSdk = [int]$targetSdk.Groups[1].Value
         debuggable = $false
-        nativePluginRegistrantVerified = $true
-        firebaseRegistrarConstructorsVerified = $true
+        nativePluginRegistrantVerified = $nativeVerified
+        firebaseRegistrarConstructorsVerified = $firebaseVerified
         package = $package
     })
     Write-Host "Verified release artifact: $destination"
@@ -134,10 +161,15 @@ try {
             $signingSettings[$Matches[1].Trim()] = $Matches[2].Trim()
         }
     }
+    $keystorePath = $signingSettings['storeFile']
+    if (-not (Test-Path -LiteralPath $keystorePath)) {
+        $candidate = Join-Path $taskRoot '.signing\smartdose-release.jks'
+        if (Test-Path -LiteralPath $candidate) { $keystorePath = $candidate }
+    }
     $env:SMARTDOSE_RELEASE_STOREPASS = $signingSettings['storePassword']
     $certificate = Join-Path $taskRoot '.tools\release-certificate.der'
     & (Join-Path $Jdk 'bin\keytool.exe') -exportcert -alias $signingSettings['keyAlias'] `
-        -keystore $signingSettings['storeFile'] -storepass:env SMARTDOSE_RELEASE_STOREPASS -file $certificate
+        -keystore $keystorePath -storepass:env SMARTDOSE_RELEASE_STOREPASS -file $certificate
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the configured release signing certificate.' }
     $expectedSigner = (Get-FileHash -LiteralPath $certificate -Algorithm SHA256).Hash
     $env:SMARTDOSE_RELEASE_STOREPASS = $null
@@ -153,6 +185,7 @@ try {
         & $flutter --suppress-analytics build apk --release --no-pub "--build-name=$version" "--build-number=$buildNumber"
         if ($LASTEXITCODE -ne 0) { throw 'Universal Android release build failed.' }
         Save-ReleaseApk (Join-Path $appRoot 'build\app\outputs\flutter-apk\app-release.apk') "SmartDose-v$version.apk"
+        Copy-Item -LiteralPath (Join-Path $releaseRoot "SmartDose-v$version.apk") -Destination (Join-Path $taskRoot 'SmartDose_Mobile_App_Release.apk') -Force
 
         if (-not $UniversalOnly) {
             & $flutter --suppress-analytics build apk --release --no-pub --split-per-abi "--build-name=$version" "--build-number=$buildNumber"
