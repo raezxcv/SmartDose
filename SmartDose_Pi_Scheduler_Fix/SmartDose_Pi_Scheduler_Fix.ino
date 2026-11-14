@@ -216,8 +216,13 @@ unsigned long lastHardwareAccessCheck = 0;
 RTC_DS3231 rtc;
 
 // ── LCD ───────────────────────────────────────────────────────────────────────
-#define LCD_ADDR 0x27
-LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
+static uint8_t activeLcdAddr = 0x27;
+#define LCD_ADDR activeLcdAddr
+static LiquidCrystal_I2C lcd27(0x27, 16, 2);
+static LiquidCrystal_I2C lcd3F(0x3F, 16, 2);
+static LiquidCrystal_I2C* pLcd = &lcd27;
+static LiquidCrystal_I2C* customLcd = nullptr;
+#define lcd (*pLcd)
 
 // ── Sensor Pins ───────────────────────────────────────────────────────────────
 const int HALL_PIN          = 35;
@@ -2220,10 +2225,44 @@ void setup() {
   Wire.begin(21, 22);
   Wire.setTimeOut(50);
   Wire.setClock(100000);
-  delay(100);
-  lcd.init();
-  lcd.backlight();
-  lcd.clear();
+  delay(150);
+
+  // Probe I2C bus to auto-detect LCD address (0x27 vs 0x3F) and DS3231 RTC (0x68)
+  Serial.println("[I2C] Scanning I2C bus (SDA=21, SCL=22)...");
+  uint8_t detectedLcdAddr = 0;
+  for (uint8_t address = 1; address < 127; address++) {
+    Wire.beginTransmission(address);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf("[I2C] Device detected at 0x%02X\n", address);
+      if (((address >= 0x20 && address <= 0x27) || (address >= 0x38 && address <= 0x3F)) && address != 0x68) {
+        detectedLcdAddr = address;
+      }
+    }
+  }
+
+  if (detectedLcdAddr == 0x3F) {
+    activeLcdAddr = 0x3F;
+    pLcd = &lcd3F;
+    Serial.println("[LCD] Auto-selected LCD at I2C address 0x3F");
+  } else if (detectedLcdAddr == 0x27) {
+    activeLcdAddr = 0x27;
+    pLcd = &lcd27;
+    Serial.println("[LCD] Auto-selected LCD at I2C address 0x27");
+  } else if (detectedLcdAddr != 0) {
+    activeLcdAddr = detectedLcdAddr;
+    delete customLcd;
+    customLcd = new LiquidCrystal_I2C(detectedLcdAddr, 16, 2);
+    pLcd = customLcd;
+    Serial.printf("[LCD] Auto-selected LCD at I2C address 0x%02X\n", detectedLcdAddr);
+  } else {
+    activeLcdAddr = 0x27;
+    pLcd = &lcd27;
+    Serial.println("[LCD] WARNING: No I2C LCD backpack detected! Defaulting to 0x27.");
+  }
+
+  pLcd->init();
+  pLcd->backlight();
+  pLcd->clear();
   rtcReady = rtc.begin();
   if (rtcReady && !rtc.lostPower()) {
     uint32_t savedUtc = rtc.now().unixtime();
