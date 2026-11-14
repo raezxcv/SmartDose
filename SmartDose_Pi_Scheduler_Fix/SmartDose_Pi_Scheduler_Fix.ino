@@ -1771,8 +1771,8 @@ bool executeDispenseCycle(int slot, int quantity, String triggerType, String sch
     showLocalNotice("Storage warning", "Auto dose paused", 2000);
     return false;
   }
-  prepareLcdOperation("Dispensing C" + String(slot), "Please wait...");
   requestLcdRecovery();
+  prepareLcdOperation("Dispensing C" + String(slot), "Please wait...");
   isOperationActive = true;
   publishLocalSnapshot();
   logServoMotion("dispense", slot, quantity);
@@ -1879,8 +1879,8 @@ bool executeRefillCycle(int slot, int quantity) {
     showLocalNotice("Sync logs first", "Refill not saved");
     return false;
   }
-  prepareLcdOperation("Refill C" + String(slot), "Please wait...");
   requestLcdRecovery();
+  prepareLcdOperation("Refill C" + String(slot), "Please wait...");
   isOperationActive = true;
   publishLocalSnapshot();
   logServoMotion("refill", slot, quantity);
@@ -2130,11 +2130,14 @@ bool lcdConnectionReady() {
   return !isOperationActive;
 }
 
+static uint32_t lastLcdHeartbeat = 0;
 void writeLcdLine(int row, const String& text, String& previous) {
   if (isOperationActive) return;
   String line = text.substring(0, 16);
   while (line.length() < 16) line += " ";
-  if (line == previous) return;
+  const bool heartbeat = (row == 0 && uint32_t(millis() - lastLcdHeartbeat) >= 2000UL);
+  if (heartbeat) lastLcdHeartbeat = millis();
+  if (line == previous && !heartbeat) return;
   previous = line;
   lcd.setCursor(0, row);
   lcd.print(line);
@@ -2327,8 +2330,8 @@ void setup() {
   // Home with the gate closed before accepting remote commands or schedules.
   bool startupHomed = false;
   if (standbyActionsAllowed()) {
-    prepareLcdOperation("Homing locally", "Please wait...");
     requestLcdRecovery();
+    prepareLcdOperation("Homing locally", "Please wait...");
     isOperationActive = true;
     publishLocalSnapshot();
     startupHomed = homeCarousel();
