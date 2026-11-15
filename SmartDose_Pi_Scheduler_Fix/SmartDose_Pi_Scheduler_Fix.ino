@@ -2387,26 +2387,44 @@ void connectWiFi() {
   static bool started = false;
   static bool ntpStarted = false;
   static uint32_t lastAttempt = 0;
-  static uint32_t retryMs = 5000;
-  if (WiFi.status() == WL_CONNECTED) {
-    retryMs = 5000;
+  static uint32_t retryMs = 12000;
+  static wl_status_t lastReportedStatus = WL_IDLE_STATUS;
+
+  const wl_status_t currentStatus = WiFi.status();
+  if (currentStatus == WL_CONNECTED) {
+    retryMs = 12000;
+    if (lastReportedStatus != WL_CONNECTED) {
+      Serial.print("[WiFi] Connected! IP address: ");
+      Serial.println(WiFi.localIP());
+      lastReportedStatus = WL_CONNECTED;
+    }
     if (!ntpStarted) {
       configTime(0, 0, "time.google.com", "pool.ntp.org");
       ntpStarted = true;
     }
     return;
   }
+
   ntpStarted = false;
-  if (started && uint32_t(millis() - lastAttempt) < retryMs) return;
-  if (started) retryMs = retryMs < 30000UL ? retryMs * 2 : 60000UL;
-  else {
+  const uint32_t now = millis();
+
+  if (started) {
+    if (uint32_t(now - lastAttempt) < retryMs) return;
+    retryMs = retryMs < 30000UL ? retryMs * 2 : 60000UL;
+    Serial.printf("[WiFi] Re-attempting connection to '%s' (status=%d)...\n", WIFI_SSID, (int)currentStatus);
+    WiFi.disconnect();
+    delay(50);
+  } else {
     WiFi.mode(WIFI_STA);
     WiFi.persistent(false);
     WiFi.setAutoReconnect(true);
+    Serial.printf("[WiFi] Initiating connection to '%s'...\n", WIFI_SSID);
   }
+
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   started = true;
-  lastAttempt = millis();
+  lastAttempt = now;
+  lastReportedStatus = currentStatus;
 }
 
 // A gateway is optional and remains disabled unless all local-only settings
