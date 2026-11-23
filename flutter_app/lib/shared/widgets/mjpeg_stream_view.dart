@@ -634,7 +634,7 @@ class _Placeholder extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              isOnline ? 'Raspberry Pi Camera Connected' : 'Camera Standby',
+              isOnline ? 'Raspberry Pi Camera Connected' : 'Camera Offline',
               style: TextStyle(
                 fontFamily: 'PlusJakartaSans',
                 color: titleColor,

@@ -34,6 +34,69 @@ void main() {
     'missing capability': {'standbyEspCapable': null},
   };
 
+  test('legacy firmware can dispense with stale standby capability data', () async {
+    var writes = 0;
+    final service = HardwareService(
+      readDevice: (_) async => {
+        ...awake,
+        'firmwareVersion': 'v3.4.35',
+        'standbyEspLastSeen': Timestamp.fromDate(now.subtract(const Duration(days: 2))),
+      },
+      getIdToken: (_) async => 'test',
+      now: () => now,
+      newId: () => 'test',
+      client: MockClient((request) async {
+        if (request.method == 'PUT') {
+          writes++;
+          return http.Response('{}', 200);
+        }
+        if (request.url.path.endsWith('emergency_test.json')) {
+          return http.Response('{"id":"emergency_test","status":"completed"}', 200);
+        }
+        return http.Response('null', 200);
+      }),
+    );
+    await service.sendCommand(
+      deviceId: 'SD-0124',
+      expectedPatientUid: 'patient',
+      type: 'emergency',
+      slot: 1,
+      quantity: 1,
+    );
+    expect(writes, 1);
+  });
+
+  for (final version in [null, 'broken']) {
+    test('unknown firmware $version with stale standby state blocks dispense', () async {
+      var requests = 0;
+      final service = HardwareService(
+        readDevice: (_) async => {
+          ...awake,
+          'firmwareVersion': version,
+          'standbyEspLastSeen': Timestamp.fromDate(now.subtract(const Duration(days: 2))),
+        },
+        getIdToken: (_) async => 'test',
+        now: () => now,
+        newId: () => 'test',
+        client: MockClient((request) async {
+          requests++;
+          return http.Response('null', 200);
+        }),
+      );
+      await expectLater(
+        service.sendCommand(
+          deviceId: 'SD-0124',
+          expectedPatientUid: 'patient',
+          type: 'dispense',
+          slot: 1,
+          quantity: 1,
+        ),
+        throwsA(isA<HardwareCommandException>()),
+      );
+      expect(requests, 0);
+    });
+  }
+
   for (final entry in blocked.entries) {
     for (final command in ['emergency', 'dispense']) {
       test('$command does not queue with ${entry.key}', () async {

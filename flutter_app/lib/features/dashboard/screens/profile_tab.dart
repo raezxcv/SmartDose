@@ -19,7 +19,6 @@ import '../../pairing/screens/pair_caregiver_screen.dart';
 import '../../../shared/widgets/smartdose_loading.dart';
 import '../../../services/patient_scope.dart';
 import '../../../services/initial_data_stream.dart';
-import '../widgets/standby_control.dart';
 
 class PatientProfileTab extends ConsumerStatefulWidget {
   final VoidCallback onSignOut;
@@ -1272,11 +1271,6 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                           ),
                         );
                       },
-                    ),
-                    StandbyControl(
-                      key: ValueKey(effectivePatientUid),
-                      patientUid: effectivePatientUid,
-                      firestore: _db,
                     ),
                     _buildNavTile(
                       icon: Icons.inventory_2_outlined,

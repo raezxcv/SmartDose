@@ -1,12 +1,10 @@
-# Raspberry Pi camera for SmartDose 1.5.0
+# Raspberry Pi camera for SmartDose
 
-This package adds camera standby support. Standby requires matching app and
-ESP32 firmware plus the tested Firestore rules; installing the Pi package alone
-does not turn the dispenser off or enable remote wake. The Pi operating system,
-Wi-Fi, camera control process, and separate Firebase gateway remain running.
-The camera stops only after the ESP32 has confirmed standby; waking requires a
-new camera frame before the Pi reports ready. Physical operation and power use
-must be tested on the actual system.
+The source in this folder runs the camera continuously and ignores remote Sleep
+Mode requests. It retains the work gate used by detection and evidence capture.
+This source change is not installed on a Pi until it is packaged and deployed.
+The older v1.5.0 ZIP named in the historical update instructions below still
+contains standby support and does not include this change.
 
 ## Update the existing `admin` Pi camera
 
@@ -142,15 +140,13 @@ Streaming also stops after 90 seconds without a successful binding verification.
 An unassigned or changed binding exits with failure so the supplied service can
 retry after 15 seconds; a superseded camera session exits normally.
 
-## Camera standby
+## Retired camera standby code
 
-The Pi can acknowledge a bound device's standby request while retaining its OS,
-network, service and Firebase transport gateway. Standby releases the USB camera,
-stops new inference work and invalidates buffered frames. A wake is acknowledged
-only after the camera produces a fresh frame. A request remains unconfirmed if the
-Pi is offline or an in-flight operation cannot finish. This mode does not remove
-electrical power from the Pi and does not prove the ESP32 is in standby. Camera
-and person-detection captures are unavailable while capture is suspended.
+The running camera no longer connects to `StandbyControl`, reads standby
+requests or publishes standby acknowledgements. `camera_standby.py` retains
+`ActivityGate`, which is still required to coordinate detection and capture;
+the older standby class and supporting test branches remain inactive legacy
+code. Existing deployments and archived release ZIPs are unchanged.
 
 ## Automatic event photos
 

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Optional, metadata-only wrapper around the unchanged SmartDose Pi gateway.
+
+No request, credential, URL, response body, address or identifier is logged.
+This wrapper never sends requests, retries, changes doses, or alters gateway
+security checks. It refuses to run against an unreviewed source file.
+"""
+import hashlib
+import hmac
+import importlib.util
+import os
+from pathlib import Path
+import re
+import sys
+import threading
+import time
+from urllib.parse import urlsplit
+
+REVIEWED_SHA256 = '902a1e06c4d0ecac6adea257a32d003a28355ce510ea5d784f920b9276900d55'
+SOURCE = Path('/home/admin/smartpill/gateway/gateway_proxy.py')
+STATUSES = frozenset((200, 201, 204, 400, 401, 403, 404, 405, 408, 409, 412, 413, 429, 500, 502, 503, 504))
+
+
+def source_matches(data, expected=REVIEWED_SHA256):
+    return hmac.compare_digest(hashlib.sha256(data).hexdigest(), expected)
+
+
+def request_category(method, value):
+    try:
+        parts = urlsplit(value if isinstance(value, str) else '')
+        host = parts.hostname or ''
+        path = parts.path
+        if host == 'firestore.googleapis.com':
+            if method == 'POST' and path.endswith('/documents:batchGet'):
+                return 'batch_get'
+            if method == 'GET' and re.search(r'/documents/devices/[^/]+$', path):
+                return 'device_get'
+        if (method == 'GET' and host.endswith('.firebaseio.com') and
+                re.search(r'/hardware/[^/]+/access\.json$', path)):
+            return 'access_get'
+    except (ValueError, UnicodeError):
+        pass
+    return 'other'
+
+
+def install(module, enabled=False, sink=None, now=time.monotonic):
+    if not enabled:
+        return
+    sink = sink or (lambda line: print(line, file=sys.stderr, flush=True))
+    lock = threading.Lock()
+    last = {}
+
+    def emit(label, status=None):
+        # Every emitted token comes from these fixed enumerations only.
+        if label not in {'batch_get', 'device_get', 'access_get', 'other',
+                         'key_rejected', 'tls_ok', 'tls_error'}:
+            return
+        code = str(status) if isinstance(status, int) and status in STATUSES else 'other'
+        text = '[gateway-diag] ' + label + ('' if status is None else ' ' + code)
+        try:
+            with lock:
+                current = now()
+                if current - last.get(text, float('-inf')) < 15:
+                    return
+                last[text] = current
+                sink(text)
+        except Exception:
+            pass  # A diagnostic failure must never alter an HTTP response.
+
+    original_respond = module.GatewayHandler._respond
+    def respond(self, result):
+        returned = original_respond(self, result)
+        try:
+            keys = self.headers.get_all('X-SmartDose-Gateway-Key') or []
+            key_ok = (len(keys) == 1 and isinstance(keys[0], str) and
+                      hmac.compare_digest(keys[0], self.server.config.gateway_key))
+            if not key_ok and result.status == 403:
+                category = 'key_rejected'
+            else:
+                values = self.headers.get_all('X-SmartDose-Upstream') or []
+                category = request_category(self.command, values[0] if len(values) == 1 else None)
+            emit(category, result.status)
+        except Exception:
+            pass
+        return returned
+
+    original_get_request = module.GatewayServer.get_request
+    def get_request(self):
+        try:
+            result = original_get_request(self)
+        except Exception:
+            emit('tls_error')
+            raise
+        emit('tls_ok')
+        return result
+
+    module.GatewayHandler._respond = respond
+    module.GatewayServer.get_request = get_request
+
+
+def main():
+    try:
+        if not source_matches(SOURCE.read_bytes()):
+            print('Gateway source differs from reviewed version; diagnostic not started.', file=sys.stderr)
+            return 1
+        spec = importlib.util.spec_from_file_location('smartdose_original_gateway', SOURCE)
+        if spec is None or spec.loader is None:
+            return 1
+        original = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = original
+        spec.loader.exec_module(original)
+        enabled = os.environ.get('SMARTDOSE_GATEWAY_DIAGNOSTICS') == '1'
+        install(original, enabled=enabled)
+        return original.main()
+    except Exception:
+        print('Gateway diagnostic could not start.', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

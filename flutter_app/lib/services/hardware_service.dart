@@ -243,12 +243,16 @@ class HardwareService {
           'The dispenser account link changed. Refresh the patient and device connection before trying again.',
         );
       }
-      // Standby-aware firmware must freshly confirm this exact wake request.
-      // This preflight cannot replace the ESP's own check: the state can
-      // change between this read and delivery of the command.
+      // Older firmware cannot refresh standby fields left by a later version.
+      // Apply the wake check only to firmware that actually supports it.
+      // The ESP still has to enforce its own current state at execution time.
+      final firmwareVersion = device?['firmwareVersion'];
+      final versionKnown = firmwareVersion is String &&
+          RegExp(r'^v?\d{1,3}\.\d{1,3}\.\d{1,3}$')
+              .hasMatch(firmwareVersion.trim());
       final standbySupported =
-          _supportsVersion(device?['firmwareVersion'], 3, 4, 38) ||
-              device?['standbyEspCapable'] == true;
+          _supportsVersion(firmwareVersion, 3, 4, 38) ||
+              (!versionKnown && device?['standbyEspCapable'] == true);
       if ((type == 'emergency' || type == 'dispense') && standbySupported) {
         final seen = device?['standbyEspLastSeen'];
         final age = seen is Timestamp ? _now().difference(seen.toDate()) : null;
@@ -265,7 +269,7 @@ class HardwareService {
             age < heartbeatMaxAge;
         if (!awakeConfirmed) {
           throw const HardwareCommandException(
-            'The dispenser is in standby or has not confirmed waking. Open Sleep Mode and wait for the dispenser to confirm it is awake.',
+            'The dispenser is in standby or has not confirmed it is ready. Check the dispenser and contact support before trying again.',
           );
         }
       }

@@ -41,6 +41,39 @@ class ConfigTests(unittest.TestCase):
                 camera.firebase_publisher(camera.Config(credentials=str(path)))
 
 
+class RuntimeTests(unittest.TestCase):
+    def test_runtime_ignores_old_sleep_request_and_starts_camera(self):
+        # The Pi has its own process and camera; substitute only its IO while
+        # exercising the real publisher against a stale Firebase sleep request.
+        writes = []
+        device = {'patientUid': 'p', 'standbyRequested': True,
+                  'standbyRequestId': 'old', 'standbyEspCapable': True}
+        def commit(callback):
+            update = callback(device, {'patientUid': 'p'})
+            writes.append(update)
+            return update
+        publisher = camera.CameraPublisher('SD-0124', commit, 'server-time', 'session')
+        stop = MagicMock()
+        stop.is_set.return_value = True
+        fake_cv2 = MagicMock()
+        with patch.dict(sys.modules, {'cv2': fake_cv2, 'ultralytics': None,
+                                    'retention': MagicMock(), 'evidence_capture': MagicMock()}), \
+             patch.object(camera.signal, 'signal'), \
+             patch.object(camera.threading, 'Event', return_value=stop), \
+             patch.object(camera.threading, 'Thread') as thread, \
+             patch.object(camera, 'firebase_publisher', return_value=publisher), \
+             patch.object(camera, 'make_server'), \
+             patch.object(camera, 'Tunnel'), \
+             patch.object(camera, 'create_detector', return_value=(None, None)):
+            thread.return_value.is_alive.return_value = False
+            camera.run(camera.Config())
+        self.assertTrue(writes)
+        self.assertFalse(any(key.startswith('standby') for key in writes[0]))
+        camera_thread = thread.call_args_list[0].kwargs
+        self.assertIsNone(camera_thread['kwargs'].get('standby'))
+        self.assertIsNotNone(camera_thread['kwargs']['gate'])
+
+
 class BufferTests(unittest.TestCase):
     def test_wait_needs_new_frame_not_the_same_frame_in_a_busy_loop(self):
         frames = camera.FrameBuffer()

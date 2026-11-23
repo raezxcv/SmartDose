@@ -438,7 +438,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
                                             Text(
                                               isOnline
                                                   ? 'Raspberry Pi · Online'
-                                                  : 'Standby',
+                                                  : 'Offline',
                                               style: TextStyle(
                                                 fontFamily: 'PlusJakartaSans',
                                                 color: isDark
@@ -465,7 +465,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
                                                 .showSnackBar(
                                               SnackBar(
                                                 content: const Text(
-                                                  'Raspberry Pi camera is on standby or offline.',
+                                                  'Raspberry Pi camera is offline.',
                                                   style: TextStyle(
                                                       fontFamily:
                                                           'PlusJakartaSans',
@@ -781,7 +781,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
                                 Text(
                                   isOnline
                                       ? 'Raspberry Pi · Online'
-                                      : 'Standby',
+                                      : 'Offline',
                                   style: const TextStyle(
                                     fontFamily: 'PlusJakartaSans',
                                     color: Colors.white,
@@ -805,7 +805,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: const Text(
-                                      'Raspberry Pi camera is on standby or offline.',
+                                      'Raspberry Pi camera is offline.',
                                       style: TextStyle(
                                           fontFamily: 'PlusJakartaSans',
                                           fontWeight: FontWeight.w600),
@@ -1174,7 +1174,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              isOnline ? 'Raspberry Pi Camera Connected' : 'Camera Standby',
+              isOnline ? 'Raspberry Pi Camera Connected' : 'Camera Offline',
               style: TextStyle(
                 fontFamily: 'PlusJakartaSans',
                 color: titleColor,

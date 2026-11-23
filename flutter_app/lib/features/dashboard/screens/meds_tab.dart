@@ -246,6 +246,16 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     return slot != null && slot >= 1 && slot <= 10 ? slot : null;
   }
 
+  int? _scheduleCompartmentNumber(Map<String, dynamic> schedule) {
+    final primary = schedule['compCode'];
+    final fallback = schedule['compartment'];
+    final value = primary is String && primary.isNotEmpty ? primary : fallback;
+    if (value is! String) return null;
+    final match = RegExp(r'^(?:C|Compartment )?([0-9]+)$').firstMatch(value);
+    final slot = int.tryParse(match?.group(1) ?? '');
+    return slot != null && slot >= 1 && slot <= 10 ? slot : null;
+  }
+
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _currentDeviceCompartments(
       Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> documents) {
     final uid = _uid;
@@ -393,16 +403,16 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           String? detail;
           if (!fresh || !known || active is! bool || desired is! bool ||
               requestId is! String || requestId.isEmpty || espId is! String) {
-            title = 'Sleep Mode status unavailable';
-            detail = 'The dispenser may be waiting for its online safety check. Check Sleep Mode in Profile before relying on scheduled dispensing.';
+            title = 'Dispenser status unavailable';
+            detail = 'The dispenser has not confirmed that it is ready. Check the dispenser and contact support before relying on scheduled dispensing.';
           } else if (active) {
-            title = 'Sleep Mode is on';
-            detail = 'Scheduled dispensing is paused while the dispenser is in Sleep Mode. Wake the dispenser before dispensing.';
+            title = 'Dispenser is in standby';
+            detail = 'Scheduled dispensing is paused while the dispenser is in standby. Check the dispenser and contact support before dispensing.';
           } else if (espId != requestId || active != desired) {
-            title = desired ? 'Sleep requested' : 'Wake requested';
+            title = 'Dispenser status changing';
             detail = desired
-                ? 'Scheduled doses may still run until the dispenser confirms Sleep Mode.'
-                : 'The dispenser is confirming the wake request. Check its status before relying on scheduled dispensing.';
+                ? 'Scheduled doses may still run until the dispenser confirms its state. Check the dispenser and contact support.'
+                : 'The dispenser has not confirmed that it is ready. Check the dispenser and contact support before relying on scheduled dispensing.';
           }
           if (title != null) {
             return Card(
@@ -418,7 +428,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                     if (paused) ...[
                       const SizedBox(height: 8),
                       const Text('Automatic dispensing is paused', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const Text('The separate safety pause remains active. Wake the dispenser and inspect it before reviewing that pause.'),
+                      const Text('The separate safety pause remains active. Inspect the dispenser before reviewing that pause.'),
                     ],
                   ],
                 ),
@@ -532,8 +542,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     // Stock alone does not identify a medication that can be scheduled.
     final availableComps = comps.where((doc) {
       final data = doc.data();
-      final name = (data['medicationName'] as String? ?? '').trim();
-      return name.isNotEmpty;
+      final name = data['medicationName'];
+      final dosage = data['dosage'];
+      return name is String && name.trim().isNotEmpty &&
+          dosage is String && dosage.trim().isNotEmpty;
     }).toList();
 
     // Show modal ONLY when ALL pill compartments are empty AND no medication is assigned
@@ -560,7 +572,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
             constraints: const BoxConstraints(maxWidth: 420),
             child: const SingleChildScrollView(
               child: Text(
-                'Before creating a medication schedule, please configure at least one compartment in the Pill Inventory first. Each schedule links directly to an active compartment.',
+                'Before creating a medication schedule, configure at least one compartment with a medication name and dosage in Pill Inventory.',
                 style: TextStyle(fontSize: 14, height: 1.45),
               ),
             ),
@@ -602,19 +614,38 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     // Determine initial selection
     QueryDocumentSnapshot<Map<String, dynamic>> selectedCompDoc =
         availableComps.first;
-    if (isEditing && editData?['compCode'] != null) {
-      final existingCode = editData!['compCode'] as String;
-      final match = availableComps.where((c) {
-        final cNum = _compartmentNumber(c);
-        return 'C$cNum' == existingCode || c.data()['compCode'] == existingCode;
-      }).firstOrNull;
-      if (match != null) selectedCompDoc = match;
+    if (isEditing) {
+      final existingSlot = _scheduleCompartmentNumber(editData ?? {});
+      final match = availableComps
+          .where((c) => _compartmentNumber(c) == existingSlot)
+          .firstOrNull;
+      if (match == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('The scheduled compartment is unavailable. Check Pill Inventory before editing this schedule.'),
+          ));
+        }
+        return;
+      }
+      selectedCompDoc = match;
     }
 
     String selectedCompCode = 'C${_compartmentNumber(selectedCompDoc)}';
     String medName = selectedCompDoc.data()['medicationName'] ?? '';
-    String dosage = selectedCompDoc.data()['dosage'] ?? '1 tablet';
+    String dosage = selectedCompDoc.data()['dosage'] as String;
 
+    final existingTime = editData?['scheduledTime'];
+    if (isEditing && existingTime is! Timestamp) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('The saved schedule date is unavailable. Check the schedule before editing.'),
+        ));
+      }
+      return;
+    }
+    DateTime selectedScheduleDate = isEditing && existingTime is Timestamp
+        ? existingTime.toDate()
+        : _selectedDate;
     TimeOfDay selectedTime = TimeOfDay(
       hour: editData?['scheduledTime'] != null
           ? (editData!['scheduledTime'] as Timestamp).toDate().hour
@@ -754,7 +785,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                         );
                         selectedCompDoc = match;
                         medName = match.data()['medicationName'] ?? '';
-                        dosage = match.data()['dosage'] ?? '1 tablet';
+                        dosage = match.data()['dosage'] as String;
                       });
                     }
                   },
@@ -838,6 +869,33 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                   onChanged: (val) => setSheetState(() => selectedFreq = val!),
                 ),
 
+                const SizedBox(height: 16),
+
+                Text('Start Date',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryTextColor)),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: selectedScheduleDate,
+                      firstDate: selectedScheduleDate.year < 2000
+                          ? DateTime(selectedScheduleDate.year)
+                          : DateTime(2000),
+                      lastDate: selectedScheduleDate.year > 2100
+                          ? DateTime(selectedScheduleDate.year, 12, 31)
+                          : DateTime(2100, 12, 31),
+                    );
+                    if (picked != null && ctx.mounted) {
+                      setSheetState(() => selectedScheduleDate = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text('Date: ${DateFormat.yMMMd().format(selectedScheduleDate)}'),
+                ),
                 const SizedBox(height: 16),
 
                 // Scheduled Time Picker
@@ -936,6 +994,8 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                                     _summaryRow('Dosage', dosage),
                                     _summaryRow(
                                         'Compartment', selectedCompCode),
+                                    _summaryRow('Date',
+                                        DateFormat.yMMMd().format(selectedScheduleDate)),
                                     _summaryRow('Time',
                                         selectedTime.format(confirmCtx)),
                                     _summaryRow('Frequency', selectedFreq),
@@ -974,12 +1034,27 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                               return;
                             }
 
+                            final latest = _latestCompartmentDocs
+                                .where((doc) => doc.reference.path == selectedCompDoc.reference.path &&
+                                    'C${_compartmentNumber(doc)}' == selectedCompCode)
+                                .firstOrNull;
+                            if (!_isInventoryLoaded || latest == null ||
+                                latest.data()['medicationName'] != medName ||
+                                latest.data()['dosage'] != dosage) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                  content: Text('Pill inventory changed. Reopen the schedule and review the medication and dosage.'),
+                                ));
+                              }
+                              return;
+                            }
+
                             setSheetState(() => isSaving = true);
 
                             final scheduledDateTime = DateTime(
-                              _selectedDate.year,
-                              _selectedDate.month,
-                              _selectedDate.day,
+                              selectedScheduleDate.year,
+                              selectedScheduleDate.month,
+                              selectedScheduleDate.day,
                               selectedTime.hour,
                               selectedTime.minute,
                             );
@@ -2394,6 +2469,73 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     );
   }
 
+  List<Widget> _buildScheduleReviewNotices(
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> schedules) {
+    final notices = <Widget>[];
+    if (_inventoryLoadError != null && schedules.any((doc) {
+      final data = doc.data();
+      return data['patientUid'] == _uid && data['deviceId'] == _linkedDeviceId &&
+          data['isActive'] == true;
+    })) {
+      notices.add(const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('Cannot verify schedules against Pill Inventory. Check your connection and review the inventory.'),
+        ),
+      ));
+    }
+    for (final doc in schedules) {
+      final data = doc.data();
+      if (data['patientUid'] != _uid || data['deviceId'] != _linkedDeviceId ||
+          data['isActive'] != true) {
+        continue;
+      }
+      final slot = _scheduleCompartmentNumber(data);
+      final inventory = slot == null
+          ? null
+          : _latestCompartmentDocs
+              .where((item) => _compartmentNumber(item) == slot)
+              .firstOrNull;
+      final inventoryData = inventory?.data();
+      final name = data['medicationName'];
+      final dosage = data['dosage'];
+      final mismatch = _isInventoryLoaded &&
+          (slot == null || inventoryData == null || name is! String || name.isEmpty ||
+              dosage is! String || dosage.isEmpty ||
+              inventoryData['medicationName'] != name || inventoryData['dosage'] != dosage);
+      final timestamp = data['scheduledTime'];
+      final frequency = data['frequency'];
+      final expiredOnce = frequency is String && frequency.toLowerCase() == 'once' &&
+          timestamp is Timestamp &&
+          DateTime.now().difference(timestamp.toDate()) >= const Duration(minutes: 5);
+      if (!mismatch && !expiredOnce) continue;
+      final title = slot == null
+          ? 'Schedule needs review'
+          : 'Schedule for C$slot needs review';
+      notices.add(Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (mismatch) const Text(
+                  'The medication or dosage does not match Pill Inventory. Verify the prescription before changing the schedule.'),
+              if (expiredOnce) const Text(
+                  'This one-time schedule has passed. Verify the intended date and time.'),
+              if (widget.isCaregiver)
+                TextButton(
+                  onPressed: () => _showMedicationSheet(editDoc: doc),
+                  child: const Text('Review schedule'),
+                ),
+            ],
+          ),
+        ),
+      ));
+    }
+    return notices;
+  }
+
   Widget _buildScheduleList() {
     final theme = Theme.of(context);
     final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
@@ -2419,6 +2561,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         }
 
         final allDocs = snapshot.data?.docs ?? [];
+        final reviewNotices = _buildScheduleReviewNotices(allDocs);
         final targetDay = DateTime(
             _selectedDate.year, _selectedDate.month, _selectedDate.day);
 
@@ -2458,7 +2601,9 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         });
 
         if (docs.isEmpty) {
-          return Container(
+          return Column(children: [
+          ...reviewNotices,
+          Container(
             margin: const EdgeInsets.only(top: 24),
             padding: const EdgeInsets.all(32),
             decoration: BoxDecoration(
@@ -2487,11 +2632,14 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 ),
               ],
             ),
-          );
+          )]);
         }
 
         return Column(
-          children: docs.map((doc) => _buildScheduleCard(doc)).toList(),
+          children: [
+            ...reviewNotices,
+            ...docs.map((doc) => _buildScheduleCard(doc)),
+          ],
         );
       },
     );
@@ -2569,7 +2717,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   Widget _buildScheduleCard(DocumentSnapshot<Map<String, dynamic>> doc) {
     final med = doc.data() ?? {};
     final name = med['medicationName'] ?? 'Medication';
-    final dosage = med['dosage'] ?? '500 mg';
+    final dosage = med['dosage'] ?? 'Dosage not set';
     final comp = med['compCode'] ?? med['compartment'] ?? 'C1';
     final status = _resolveScheduleStatus(doc);
     final ts = med['scheduledTime'] as Timestamp?;

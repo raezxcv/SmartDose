@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/intl.dart';
 import 'package:smartdose/features/dashboard/screens/meds_tab.dart';
 import 'package:smartdose/services/hardware_service.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
@@ -84,13 +85,174 @@ void main() {
     'standbyRequestId': requestId,
   };
 
+  testWidgets('past one-time schedule with renamed medication requires review without changing records', (tester) async {
+    final docs = emptyDevice();
+    docs['compartments/SD-0124_comp_6']!['medicationName'] = 'Carvedilol';
+    docs['compartments/SD-0124_comp_6']!['dosage'] = '1 tablet';
+    final original = DateTime.now().subtract(const Duration(days: 3));
+    docs['schedules/previous-once'] = {
+      'patientUid': 'patient-a', 'deviceId': 'SD-0124',
+      'medicationName': 'Old name', 'dosage': '1 tablet',
+      'compCode': 'C6', 'frequency': 'Once', 'isActive': true,
+      'scheduledTime': Timestamp.fromDate(original),
+    };
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
+    await settleData(tester);
+    expect(find.text('Schedule for C6 needs review'), findsOneWidget);
+    expect(find.textContaining('does not match Pill Inventory'), findsOneWidget);
+    expect(find.textContaining('one-time schedule has passed'), findsOneWidget);
+    expect(db.writes, isEmpty);
+
+    await tester.ensureVisible(find.text('Review schedule'));
+    await tester.tap(find.text('Review schedule'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(DateFormat.yMMMd().format(original)), findsOneWidget);
+    await tester.ensureVisible(find.text('Update Schedule'));
+    await tester.tap(find.text('Update Schedule'));
+    await tester.pumpAndSettle();
+    expect(find.text(DateFormat.yMMMd().format(original)), findsOneWidget);
+    expect(db.writes, isEmpty);
+    await tester.tap(find.text('Confirm & Save'));
+    await tester.pumpAndSettle();
+    final saved = db.documents['schedules/previous-once']!;
+    final savedDate = (saved['scheduledTime'] as Timestamp).toDate();
+    expect(DateTime(savedDate.year, savedDate.month, savedDate.day),
+        DateTime(original.year, original.month, original.day));
+    expect(saved['medicationName'], 'Carvedilol');
+    expect(db.writes, ['schedules/previous-once']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets('matching daily schedule does not show a mismatch warning', (tester) async {
+    final docs = emptyDevice();
+    docs['compartments/SD-0124_comp_6']!['medicationName'] = 'Carvedilol';
+    docs['compartments/SD-0124_comp_6']!['dosage'] = '1 tablet';
+    docs['schedules/daily'] = {
+      'patientUid': 'patient-a', 'deviceId': 'SD-0124',
+      'medicationName': 'Carvedilol', 'dosage': '1 tablet',
+      'compCode': 'C6', 'frequency': 'Daily', 'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime.now()),
+    };
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
+    await settleData(tester);
+    expect(find.text('Schedule for C6 needs review'), findsNothing);
+    expect(db.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets('patient sees mismatch but cannot edit a schedule', (tester) async {
+    final docs = emptyDevice();
+    docs['compartments/SD-0124_comp_6']!['medicationName'] = 'Carvedilol';
+    docs['compartments/SD-0124_comp_6']!['dosage'] = '1 tablet';
+    docs['schedules/daily'] = {
+      'patientUid': 'patient-a', 'deviceId': 'SD-0124',
+      'medicationName': 'Old name', 'dosage': '1 tablet',
+      'compCode': 'C6', 'frequency': 'Daily', 'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime.now()),
+    };
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule',
+        patientUid: null, isCaregiver: false));
+    await settleData(tester);
+    expect(find.text('Schedule for C6 needs review'), findsOneWidget);
+    expect(find.text('Review schedule'), findsNothing);
+    expect(db.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets('review cannot silently switch an unavailable compartment', (tester) async {
+    final docs = emptyDevice();
+    docs['compartments/SD-0124_comp_1']!['medicationName'] = 'Different medicine';
+    docs['compartments/SD-0124_comp_1']!['dosage'] = '1 tablet';
+    docs['schedules/daily'] = {
+      'patientUid': 'patient-a', 'deviceId': 'SD-0124',
+      'medicationName': 'Carvedilol', 'dosage': '1 tablet',
+      'compCode': 'C6', 'frequency': 'Daily', 'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime.now()),
+    };
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
+    await settleData(tester);
+    await tester.ensureVisible(find.text('Review schedule'));
+    await tester.tap(find.text('Review schedule'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('scheduled compartment is unavailable'), findsOneWidget);
+    expect(find.text('Confirm & Save'), findsNothing);
+    expect(db.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets('missing inventory dosage cannot silently become one tablet', (tester) async {
+    final docs = emptyDevice();
+    docs['compartments/SD-0124_comp_6']!['medicationName'] = 'Carvedilol';
+    docs['compartments/SD-0124_comp_6']!.remove('dosage');
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
+    await settleData(tester);
+    await tester.tap(find.text('Schedule medication'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inventory Setup Needed'), findsOneWidget);
+    expect(find.textContaining('1 tablet'), findsNothing);
+    expect(db.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets('inventory change while confirming cannot save a stale schedule', (tester) async {
+    final docs = emptyDevice();
+    docs['compartments/SD-0124_comp_6']!['medicationName'] = 'Carvedilol';
+    docs['compartments/SD-0124_comp_6']!['dosage'] = '1 tablet';
+    final db = _MemoryFirestore(docs);
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
+    await settleData(tester);
+    await tester.tap(find.text('Schedule medication'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save Schedule'));
+    await tester.tap(find.text('Save Schedule'));
+    await tester.pumpAndSettle();
+    db.documents['compartments/SD-0124_comp_6']!['dosage'] = 'changed';
+    db.changes.add(null);
+    await tester.pump();
+    await tester.tap(find.text('Confirm & Save'));
+    await tester.pumpAndSettle();
+    expect(db.writes, isEmpty);
+    expect(find.textContaining('inventory changed'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
+  testWidgets('schedule warns when inventory cannot be checked', (tester) async {
+    final docs = emptyDevice();
+    docs['schedules/daily'] = {
+      'patientUid': 'patient-a', 'deviceId': 'SD-0124',
+      'medicationName': 'Carvedilol', 'dosage': '1 tablet',
+      'compCode': 'C6', 'frequency': 'Daily', 'isActive': true,
+      'scheduledTime': Timestamp.fromDate(DateTime.now()),
+    };
+    final db = _MemoryFirestore(docs)
+      ..streamErrors['compartments'] = FirebaseException(
+          plugin: 'cloud_firestore', code: 'permission-denied');
+    await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
+    await settleData(tester);
+    expect(find.textContaining('Cannot verify schedules against Pill Inventory'), findsOneWidget);
+    expect(db.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+
   testWidgets('schedule warns that Sleep Mode pauses automatic dosing', (tester) async {
     final docs = emptyDevice();
     docs['devices/SD-0124'] = standbyDevice(active: true, requested: true);
     final db = _MemoryFirestore(docs);
     await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
     await settleData(tester);
-    expect(find.text('Sleep Mode is on'), findsOneWidget);
+    expect(find.text('Dispenser is in standby'), findsOneWidget);
     expect(find.textContaining('Scheduled dispensing is paused'), findsOneWidget);
     expect(find.text('Review and resume'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -104,7 +266,7 @@ void main() {
     await tester.pumpWidget(_medicationScreen(db,
         patientUid: null, isCaregiver: false, section: 'schedule'));
     await settleData(tester);
-    expect(find.text('Sleep Mode is on'), findsOneWidget);
+    expect(find.text('Dispenser is in standby'), findsOneWidget);
     expect(find.textContaining('Scheduled dispensing is paused'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();
@@ -120,7 +282,7 @@ void main() {
       final db = _MemoryFirestore(docs);
       await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
       await settleData(tester);
-      expect(find.text('Sleep Mode status unavailable'), findsOneWidget);
+      expect(find.text('Dispenser status unavailable'), findsOneWidget);
       expect(find.text('Automatic dispensing is paused'), findsOneWidget);
       expect(find.text('Review and resume'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -134,7 +296,7 @@ void main() {
     final db = _MemoryFirestore(docs);
     await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
     await settleData(tester);
-    expect(find.text('Sleep Mode status unavailable'), findsOneWidget);
+    expect(find.text('Dispenser status unavailable'), findsOneWidget);
     expect(find.text('Review and resume'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();
@@ -146,7 +308,7 @@ void main() {
     final db = _MemoryFirestore(docs);
     await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
     await settleData(tester);
-    expect(find.text('Sleep Mode is on'), findsOneWidget);
+    expect(find.text('Dispenser is in standby'), findsOneWidget);
     expect(find.text('Automatic dispensing is paused'), findsOneWidget);
     expect(find.text('Review and resume'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -161,7 +323,7 @@ void main() {
     await settleData(tester);
     expect(find.text('Automatic dispensing is paused'), findsOneWidget);
     expect(find.text('Review and resume'), findsOneWidget);
-    expect(find.text('Sleep Mode is on'), findsNothing);
+    expect(find.text('Dispenser is in standby'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();
   });
@@ -174,7 +336,7 @@ void main() {
     await settleData(tester);
     expect(find.text('Automatic dispensing is paused'), findsOneWidget);
     expect(find.text('Review and resume'), findsOneWidget);
-    expect(find.text('Sleep Mode is on'), findsNothing);
+    expect(find.text('Dispenser is in standby'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();
   });
@@ -185,7 +347,7 @@ void main() {
     final db = _MemoryFirestore(docs);
     await tester.pumpWidget(_medicationScreen(db, section: 'schedule'));
     await settleData(tester);
-    expect(find.text('Sleep requested'), findsOneWidget);
+    expect(find.text('Dispenser status changing'), findsOneWidget);
     expect(find.textContaining('may still run until the dispenser confirms'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();

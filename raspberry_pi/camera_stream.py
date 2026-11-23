@@ -497,10 +497,11 @@ def run(config):
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
-    from camera_standby import ActivityGate, StandbyControl
-    standby, gate = StandbyControl(), ActivityGate()
+    # Keep the shared work gate for camera/detection concurrency; this runtime
+    # intentionally does not subscribe to remote standby requests.
+    from camera_standby import ActivityGate
+    gate = ActivityGate()
     publisher = firebase_publisher(config)
-    publisher.standby = standby
     token = secrets.token_urlsafe(32)
     frames = FrameBuffer()
     detector = worker = person_worker = None
@@ -533,7 +534,7 @@ def run(config):
     except Exception as error:
         LOG.warning('Person detection unavailable (%s); video continues', type(error).__name__)
     camera = threading.Thread(target=camera_loop, args=(config, frames, stop, cv2, detector, worker, person_worker),
-                              kwargs={'standby': standby, 'gate': gate, 'detections': detection_frames}, daemon=True)
+                              kwargs={'gate': gate, 'detections': detection_frames}, daemon=True)
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     evidence = None
     retention = None

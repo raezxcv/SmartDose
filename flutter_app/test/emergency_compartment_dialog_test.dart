@@ -4,6 +4,55 @@ import 'package:smartdose/shared/widgets/emergency_compartment_dialog.dart';
 import 'support/memory_firestore.dart';
 
 void main() {
+  testWidgets('returns the selected physical slot for all ten compartments',
+      (tester) async {
+    // Reverse insertion order and repeat the labels to exercise slot-based selection.
+    final db = MemoryFirestore({
+      for (var slot = 10; slot >= 1; slot--)
+        'compartments/SD-0124_comp_$slot': {
+          'patientUid': 'p',
+          'deviceId': 'SD-0124',
+          'compartmentNumber': slot,
+          'medicationName': 'Test piece',
+          'stockCount': 2,
+        },
+    });
+    EmergencyCompartment? selection;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Builder(builder: (context) {
+        return ElevatedButton(
+          onPressed: () async {
+            selection = await showEmergencyCompartmentDialog(context,
+                firestore: db, patientUid: 'p', deviceId: 'SD-0124');
+          },
+          child: const Text('Open'),
+        );
+      })),
+    ));
+
+    for (var slot = 1; slot <= 10; slot++) {
+      selection = null;
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final row = find.text('C$slot - Test piece');
+      await tester.scrollUntilVisible(row, 160);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('Selected: C$slot - Test piece'), findsOneWidget);
+      await tester.tap(find.text('Dispense one pill'));
+      await tester.pumpAndSettle();
+      expect(selection?.slot, slot);
+      await verifyEmergencyCompartment(
+          firestore: db,
+          patientUid: 'p',
+          deviceId: 'SD-0124',
+          selection: selection!,
+          timeout: const Duration(seconds: 1));
+    }
+    await tester.pumpWidget(const SizedBox());
+    db.dispose();
+  });
+
   test('refuses to send if the selected medication or owner changed', () async {
     final db = MemoryFirestore({
       'compartments/SD-0124_comp_2': {
