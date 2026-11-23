@@ -8,18 +8,29 @@ The ESP32 controls the carousel, dispensing servos, Hall and pill sensors, LCD, 
 
 ## Safety and current status
 
-The included ESP32 firmware is based on the **v3.4.39 scheduler candidate**. It reduces schedule-query memory pressure with ArduinoJson 6; the cause of previously missed schedules has not been confirmed, and the candidate has not been fully verified on the physical dispenser. An automatic-dispensing safety pause and its storage error also require investigation. Do not assume that a successful build or command status confirms a pill was released or taken.
+The SD-0124 hotspot prototype uses the [V5 calibrated ESP32 sketch and gateway header](release/SmartDose-ESP32-Calibrated-Release-V5.zip), the [SmartDose 1.2.12 schedule-review APK](release/SmartDose-v1.2.12-schedule-review.apk), and the [Pi camera package](release/SmartDose-RPi-camera-no-sleep.zip). V5 runs without Sleep Mode. The ESP32 handles physical buttons, motion and drop sensing. Remote requests use the Pi gateway and Firebase.
 
-Use supervised, non-medication test pieces to verify hardware behavior. Keep the safety hold and dose journal intact after an uncertain attempt; review the dispenser and tray before another request. Follow the patient's prescribed instructions and consult their clinician or pharmacist when a medication outcome is uncertain.
+In supervised V5 tests, one C7 emergency test piece and one C9 scheduled test piece reached the tray. A C2 local attempt and some scheduled attempts failed to deliver the piece to the tray. Confirm delivery at the tray when testing with non-medication pieces.
 
-The app's Sleep Mode is a remotely wakeable **standby**, not ESP32 deep sleep or power-off. It pauses scheduled dispensing while keeping the ESP32 and Raspberry Pi powered and connected. Startup requires an online standby-state check before dispensing is enabled; the firmware intends to keep the physical SOS button available. Confirm all of these behaviors on the actual hardware.
+### SD-0124 network settings
+
+| Connection | Setting used on the Bulakti hotspot |
+| --- | --- |
+| ESP32 to Raspberry Pi | The V5 header sets `SMARTDOSE_PI_GATEWAY_IPV4` to `172.20.10.3`, port `8443`, TLS name `smartdose-gateway.local`. |
+| Raspberry Pi gateway listener | The [gateway settings](raspberry_pi/gateway.env.example) bind to `172.20.10.3:8443`. The Pi service reads `/home/admin/.config/smartdose-gateway/gateway.env`. |
+| ESP32 Wi-Fi address | The hotspot assigns it by DHCP. The last reported address was `172.20.10.2`. |
+| Raspberry Pi remote administration | The enrolled Pi uses Tailscale address `100.121.32.63` for SSH from an authorized computer. |
+
+After changing or restarting the hotspot, check the Pi's address with `ip -4 -br addr show wlan0`. If its address changes, update both the Pi listener and the ESP32 gateway header to match.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | `flutter_app/` | Patient and caregiver Flutter application. |
-| `SmartDose_Pi_Scheduler_Fix/` | Current ESP32 scheduler candidate and its private device configuration. |
+| `release/` | V5 firmware, Pi packages and the Android APK listed above. |
+| [V5 Arduino sketch folder](firmware/SmartDose_Pi_CalibratedRelease/) | Source and provisioned gateway header included in the V5 ZIP. |
+| `SmartDose_Pi_Scheduler_Fix/` | Earlier scheduler firmware and its private device configuration. |
 | `firmware/SmartDose_Pi_Scheduler/` | Sanitized firmware template and local-configuration examples. |
 | `raspberry_pi/` | USB camera, person detection, and local Firebase gateway sources. |
 | `firebase/` | Firestore, Realtime Database and Storage rules, indexes, and optional functions. |
@@ -27,8 +38,8 @@ The app's Sleep Mode is a remotely wakeable **standby**, not ESP32 deep sleep or
 
 ## ESP32 setup
 
-1. The private `SmartDose_Pi_Scheduler_Fix/` folder includes the configured candidate and its companion headers. The sanitized [firmware setup guide](firmware/SmartDose_Pi_Scheduler/README.md) describes how to configure the separate template.
-2. Open the complete `SmartDose_Pi_Scheduler_Fix` sketch folder in Arduino IDE. Install the ESP32 board package and the dependencies listed in the firmware guide. Use **ArduinoJson 6.21.5** for the candidate's bounded adaptive schedule-query behavior; version 7 uses a different allocation strategy.
+1. Extract the V5 ZIP. Open `SmartDose_Pi_CalibratedRelease.ino` in Arduino IDE with the included `SmartDoseGatewaySecrets.h` beside it.
+2. Select **ESP32 Dev Module** and use the ESP32 board package 3.3.12 and ArduinoJson 6.21.5 used for the prototype. The [firmware setup guide](firmware/SmartDose_Pi_Scheduler/README.md) lists the hardware libraries.
 3. Confirm the GPIO wiring and calibration against the actual dispenser. Upload only during a supervised maintenance window when no dose is due and the tray and dispenser have been checked. Leave **Erase All Flash Before Sketch Upload disabled** to preserve existing local records.
 
 This private repository intentionally includes credentials and signing files at the owner's request. Do not publish the repository or copy these values into public messages. Separate Firebase configuration and device provisioning are required for each installation.
