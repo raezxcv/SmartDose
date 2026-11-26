@@ -10,11 +10,21 @@ import 'package:uuid/uuid.dart';
 import 'package:smartdose/services/push_token_service.dart';
 import 'package:smartdose/features/dashboard/screens/alerts_tab.dart';
 
-String foregroundAlertMessage(String? type) {
+String foregroundAlertMessage(
+  String? type, {
+  String? compartmentNumber,
+  String? stockCount,
+}) {
   switch (type) {
     case 'reminder':
       return 'Medication reminder — tap View alerts to confirm your dose.';
     case 'stock':
+      if (compartmentNumber != null &&
+          compartmentNumber.isNotEmpty &&
+          stockCount != null &&
+          stockCount.isNotEmpty) {
+        return 'Low stock alert (C$compartmentNumber, $stockCount remaining) — tap View alerts to review.';
+      }
       return 'Low stock alert — tap View alerts to check compartment stock.';
     case 'emergency':
       return 'Emergency alert — tap View alerts to review.';
@@ -116,7 +126,11 @@ class _PushNotificationSessionState extends State<PushNotificationSession>
     final title =
         message.notification?.title ?? 'SmartDose update';
     final body = message.notification?.body ??
-        foregroundAlertMessage(message.data['type']?.toString());
+        foregroundAlertMessage(
+          message.data['type']?.toString(),
+          compartmentNumber: message.data['compartmentNumber']?.toString(),
+          stockCount: message.data['stockCount']?.toString(),
+        );
     try {
       await _platformChannel.invokeMethod<void>('showForegroundNotification', {
         'title': title,
@@ -156,7 +170,11 @@ class _PushNotificationSessionState extends State<PushNotificationSession>
     unawaited(_showForegroundSystemNotification(message));
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 6),
-        content: Text(foregroundAlertMessage(message.data['type']?.toString())),
+        content: Text(foregroundAlertMessage(
+          message.data['type']?.toString(),
+          compartmentNumber: message.data['compartmentNumber']?.toString(),
+          stockCount: message.data['stockCount']?.toString(),
+        )),
         action: SnackBarAction(label: 'View alerts', onPressed: showAlerts)));
   }
 

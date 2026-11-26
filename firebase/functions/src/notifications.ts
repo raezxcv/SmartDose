@@ -358,9 +358,14 @@ export async function notifyStockChange(db: Firestore, messaging: Pick<Messaging
       extra: {compartmentNumber: slot, stockCount: newStock, threshold: targetThreshold},
     },
     pushNotification: {
-      title: "SmartDose low stock alert",
-      body: "Open SmartDose Alerts to review compartment stock.",
+      title: `Low stock alert (C${slot})`,
+      body: `Compartment C${slot} has ${newStock} ${pillWord} remaining. Open SmartDose Alerts to review.`,
     },
-    dataExtras: {compartmentId, threshold: String(targetThreshold)},
+    dataExtras: {
+      compartmentId,
+      compartmentNumber: String(slot),
+      stockCount: String(newStock),
+      threshold: String(targetThreshold),
+    },
   });
 }

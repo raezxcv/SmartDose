@@ -225,6 +225,10 @@ void main() {
       () {
     expect(foregroundAlertMessage('reminder'), contains('confirm your dose'));
     expect(foregroundAlertMessage('stock'), contains('compartment stock'));
+    expect(
+        foregroundAlertMessage('stock',
+            compartmentNumber: '3', stockCount: '10'),
+        contains('C3, 10 remaining'));
     expect(foregroundAlertMessage('emergency'), contains('Emergency alert'));
     expect(foregroundAlertMessage('person_detected'), contains('Person detected'));
     expect(foregroundAlertMessage('dispense'), contains('dispense update'));

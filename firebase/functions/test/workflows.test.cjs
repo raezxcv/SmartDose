@@ -203,6 +203,11 @@ test('low-stock alerts (SMS + push) fire at 15, 10, and 5 remaining and reset on
   await notifyStockChange(db, messaging, compId, {...base, stockCount: 16}, {...base, stockCount: 15});
   await notifyStockChange(db, messaging, compId, {...base, stockCount: 16}, {...base, stockCount: 15});
   assert.equal(sent.length, 2);
+  assert.equal(sent[0].notification.title, 'Low stock alert (C1)');
+  assert.match(sent[0].notification.body, /Compartment C1 has 15 pills remaining/);
+  assert.doesNotMatch(JSON.stringify(sent[0].notification), /Private/i);
+  assert.equal(sent[0].data.compartmentNumber, '1');
+  assert.equal(sent[0].data.stockCount, '15');
   assert.equal((await db.collection('sms_queue').get()).size, 1);
   assert.match((await db.collection('sms_queue').get()).docs[0].get('message'), /15 pills remaining/);
 
