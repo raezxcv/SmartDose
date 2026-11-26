@@ -82,7 +82,7 @@ export async function claimDispenser(db: Firestore, rtdb: Pick<Database, "ref">,
     tx.set(db.doc(`patients/${patientUid}`), {deviceId, updatedAt: FieldValue.serverTimestamp()}, {merge: true});
     slots.forEach((slot, index) => {
       if (!slot.exists) tx.create(slot.ref, {deviceId, patientUid, compartmentNumber: index + 1,
-        medicationName: "", dosage: "", stockCount: 0, isActive: false, updatedAt: FieldValue.serverTimestamp()});
+        medicationName: "", dosage: "", stockCount: 0, maxCapacity: 20, isActive: false, updatedAt: FieldValue.serverTimestamp()});
     });
     tx.update(challengeRef, {claimedBy: actorUid, claimedPatientUid: patientUid,
       claimedHash: expected,

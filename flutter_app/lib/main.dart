@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
@@ -18,6 +19,16 @@ import 'features/dashboard/screens/caregiver_dashboard_screen.dart';
 import 'shared/widgets/smartdose_loading.dart';
 import 'shared/widgets/push_notification_session.dart';
 
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform);
+    }
+  } catch (_) {}
+}
+
 void main() {
   startSmartDose();
 }
@@ -30,6 +41,8 @@ void startSmartDose({Future<void> Function()? initialize}) {
           () async {
             await Firebase.initializeApp(
                 options: DefaultFirebaseOptions.currentPlatform);
+            FirebaseMessaging.onBackgroundMessage(
+                firebaseMessagingBackgroundHandler);
           },
       readyBuilder: (_) => const SmartDoseApp(),
     ),

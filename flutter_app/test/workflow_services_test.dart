@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:smartdose/services/device_provisioning_service.dart';
 import 'package:smartdose/services/medication_confirmation_service.dart';
 import 'package:smartdose/services/push_token_service.dart';
+import 'package:smartdose/shared/widgets/push_notification_session.dart';
 import 'support/memory_firestore.dart';
 
 void main() {
@@ -193,5 +194,40 @@ void main() {
     expect(db.writes, isEmpty);
     await service.stop();
     db.dispose();
+  });
+  test('delayed permission prompt still registers token and ensureRegistered recovers',
+      () async {
+    final db = MemoryFirestore({});
+    var allow = false;
+    final service = PushTokenService(
+        firestore: db,
+        timeout: const Duration(milliseconds: 20),
+        requestPermission: () async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          return allow;
+        },
+        getToken: () async => 'DELAYED_TEST_TOKEN_123456789',
+        deleteToken: () async {},
+        installationId: () async => 'test-install',
+        tokenChanges: const Stream.empty(),
+        platform: 'android');
+    await service.start('patient-a');
+    expect(service.isRegistered, isFalse);
+    allow = true;
+    await service.ensureRegistered('patient-a');
+    expect(service.isRegistered, isTrue);
+    expect(db.documents['pushTokens/patient-a/items/test-install']!['token'],
+        'DELAYED_TEST_TOKEN_123456789');
+    await service.stop();
+    db.dispose();
+  });
+  test('foreground alert messages distinguish reminder, stock, emergency, and fallback',
+      () {
+    expect(foregroundAlertMessage('reminder'), contains('confirm your dose'));
+    expect(foregroundAlertMessage('stock'), contains('compartment stock'));
+    expect(foregroundAlertMessage('emergency'), contains('Emergency alert'));
+    expect(foregroundAlertMessage('person_detected'), contains('Person detected'));
+    expect(foregroundAlertMessage('dispense'), contains('dispense update'));
+    expect(foregroundAlertMessage(null), 'A SmartDose update is available.');
   });
 }

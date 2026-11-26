@@ -50,7 +50,7 @@ function makeDoc(c) {
       medicationName:    { stringValue: c.name },
       dosage:            { stringValue: c.dosage },
       stockCount:        { integerValue: 15 },
-      maxCapacity:       { integerValue: 30 },
+      maxCapacity:       { integerValue: 20 },
       deviceId:          { stringValue: "SMARTDOSE_DEV_001" },
       patientUid:        { stringValue: "" },
       patientName:       { stringValue: "Unassigned" },

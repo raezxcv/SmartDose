@@ -40,6 +40,14 @@
         { "fieldPath": "patientUid",        "order": "ASCENDING" },
         { "fieldPath": "compartmentNumber", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "doseReminders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "active",         "order": "ASCENDING" },
+        { "fieldPath": "nextReminderAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

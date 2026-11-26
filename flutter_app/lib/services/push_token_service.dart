@@ -26,6 +26,13 @@ class PushTokenService {
       required this.platform,
       this.timeout = const Duration(seconds: 8)});
 
+  bool get isRegistered => _registration != null;
+
+  Future<void> ensureRegistered(String uid) async {
+    if (_uid == uid && _registration != null) return;
+    await start(uid);
+  }
+
   Future<void> start(String uid) async {
     final generation = ++_generation;
     _uid = null;
@@ -33,8 +40,8 @@ class PushTokenService {
     if (generation != _generation) return;
     _uid = uid;
     try {
-      if (!await requestPermission().timeout(timeout) ||
-          generation != _generation) {
+      // Never cut off the OS permission prompt with an RPC timeout.
+      if (!await requestPermission() || generation != _generation) {
         return;
       }
       _refresh = tokenChanges.listen((token) {

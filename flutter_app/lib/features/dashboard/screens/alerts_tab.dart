@@ -495,6 +495,13 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                             : const Color(0xFFFEE2E2);
                         icon = LucideIcons.siren;
                         break;
+                      case 'reminder':
+                        color = const Color(0xFFD97706);
+                        bgColor = isDark
+                            ? const Color(0xFF78350F)
+                            : const Color(0xFFFEF3C7);
+                        icon = LucideIcons.alarmClock;
+                        break;
                       case 'taken':
                         color = const Color(0xFF10B981);
                         bgColor = isDark

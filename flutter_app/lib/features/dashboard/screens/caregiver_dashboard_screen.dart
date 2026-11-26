@@ -1459,7 +1459,7 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
                     (d.data()['medicationName'] as String? ?? '')
                         .trim()
                         .isNotEmpty &&
-                    (d.data()['stockCount'] as int? ?? 0) <= 3)
+                    (d.data()['stockCount'] as int? ?? 0) <= 5)
                 .toList();
 
             final hasMissed = missedLogs.isNotEmpty;
@@ -1915,7 +1915,7 @@ class _CaregiverHomeTabState extends State<CaregiverHomeTab> {
         final total = comps.length;
         final lowStock = comps
             .where((d) =>
-                (d.data()['stockCount'] as int? ?? 0) <= 3 &&
+                (d.data()['stockCount'] as int? ?? 0) <= 5 &&
                 (d.data()['stockCount'] as int? ?? 0) > 0)
             .length;
         final empty = comps

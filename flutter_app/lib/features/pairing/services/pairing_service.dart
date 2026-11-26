@@ -579,7 +579,7 @@ class PairingService {
                   'medicationName': '',
                   'dosage': '',
                   'stockCount': 0,
-                  'maxCapacity': 30,
+                  'maxCapacity': 20,
                   'patientUid': patientUid,
                   'patientName': patientName,
                   'deviceId': cleanId,

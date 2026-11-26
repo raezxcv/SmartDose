@@ -507,7 +507,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
                         (d.data()['medicationName'] as String? ?? '')
                             .trim()
                             .isNotEmpty &&
-                        (d.data()['stockCount'] as num? ?? 0) <= 3)
+                        (d.data()['stockCount'] as num? ?? 0) <= 5)
                     .length;
 
                 return SingleChildScrollView(
@@ -704,7 +704,7 @@ class _PatientHomeTabState extends State<PatientHomeTab> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Low stock alert: $count compartment${count > 1 ? 's have' : ' has'} 3 or fewer pills remaining.',
+              'Low stock alert: $count compartment${count > 1 ? 's have' : ' has'} 5 or fewer pills remaining.',
               style: const TextStyle(
                   fontSize: 13,
                   color: Color(0xFF92400E),

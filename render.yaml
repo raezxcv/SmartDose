@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: smartdose-notification-worker
+    runtime: docker
+    rootDir: firebase/functions
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FIREBASE_PROJECT_ID
+        value: smart-pill-dispenser-baa02
+      - key: FIREBASE_SERVICE_ACCOUNT_BASE64
+        sync: false

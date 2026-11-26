@@ -238,6 +238,10 @@ def start_events(config, publisher, detections, root, gate=None):
                         try:
                             messaging.send(messaging.Message(token=token,
                                 notification=messaging.Notification(title='SmartDose update', body='Open SmartDose Alerts to review an update.'),
+                                android=messaging.AndroidConfig(
+                                    priority='high',
+                                    notification=messaging.AndroidNotification(channel_id='smartdose_alerts'),
+                                ),
                                 data={'recipientUid': uid, 'patientUid': job.patient_uid,
                                       'deviceId': job.device_id, 'logId': job.log_id,
                                       'type': 'person_detected'}))

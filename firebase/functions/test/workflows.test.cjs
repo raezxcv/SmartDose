@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const {initializeApp, deleteApp} = require('firebase-admin/app');
 const {getFirestore, Timestamp} = require('firebase-admin/firestore');
 const {claimDispenser, pairingDigest} = require('../lib/provisioning');
-const {notifyDispense} = require('../lib/notifications');
+const {notifyDispense, notifyStockChange, processDoseReminders, syncDoseReminderOnUpdate} = require('../lib/notifications');
+const {startNotificationWorker} = require('../lib/worker');
 assert.match(process.env.FIRESTORE_EMULATOR_HOST || '', /^127\.0\.0\.1:\d+$/);
 const project = 'demo-smartdose-workflows';
 const app = initializeApp({projectId: project}, 'workflow-tests');
@@ -46,7 +47,9 @@ test('patient claims with physical code; both databases and ten empty slots agre
   assert.equal((await db.doc(`hardwareAccess/${deviceId}`).get()).get('patientUid'), patientUid);
   assert.equal((await db.doc(`users/${patientUid}`).get()).get('deviceId'), deviceId);
   assert.deepEqual((await db.doc(`patientHardwareAccess/${patientUid}`).get()).get('caregiverUids'), [caregiverUid]);
-  assert.equal((await db.collection('compartments').get()).size, 10);
+  const slots = await db.collection('compartments').get();
+  assert.equal(slots.size, 10);
+  assert.equal(slots.docs[0].get('maxCapacity'), 20);
   assert.equal(databaseWrites[0].data[`deviceAuthUids/${deviceId}`], 'wf-hardware');
   assert.equal(databaseWrites[0].data[`hardware/${deviceId}/access`].deviceUid, 'wf-hardware');
 });
@@ -164,4 +167,99 @@ test('duplicate installation tokens produce one FCM message per device', async (
   await db.doc(`pushTokens/${patientUid}/items/duplicate`).set(registration);
   await notifyDispense(db, messaging, 'event-token-dedup', event());
   assert.equal(sent.find((message) => message.data.recipientUid === patientUid).tokens.length, 1);
+});
+test('3-minute reminder push notifications repeat until dose is confirmed taken', async () => {
+  await notificationFixture();
+  const t0 = 1_750_000_000_000;
+  await db.doc('dispensingLogs/dose-1').set({...event('dispensed'), timestamp: Timestamp.fromMillis(t0)});
+  await notifyDispense(db, messaging, 'dose-1', {...event('dispensed'), timestamp: Timestamp.fromMillis(t0)}, t0);
+  assert.equal(sent.length, 2);
+  assert.equal((await db.doc('doseReminders/dose-1').get()).get('active'), true);
+
+  assert.equal(await processDoseReminders(db, messaging, t0 + 2 * 60 * 1000), 0);
+  assert.equal(await processDoseReminders(db, messaging, t0 + 3 * 60 * 1000), 2);
+  assert.equal(sent.length, 4);
+  for (const msg of sent.slice(2)) {
+    assert.equal(msg.data.type, 'reminder');
+    assert.equal(msg.android.notification.channelId, 'smartdose_alerts');
+    assert.doesNotMatch(JSON.stringify(msg.notification), /Private|medication/i);
+  }
+  assert.equal((await db.doc(`notifications/${patientUid}/items/reminder_dose-1_r1`).get()).exists, true);
+  assert.equal(await processDoseReminders(db, messaging, t0 + 3 * 60 * 1000), 0);
+  assert.equal(await processDoseReminders(db, messaging, t0 + 6 * 60 * 1000), 2);
+  assert.equal(sent.length, 6);
+
+  await db.doc('dispensingLogs/dose-1').update({status: 'taken'});
+  await syncDoseReminderOnUpdate(db, 'dose-1', {status: 'taken'});
+  assert.equal((await db.doc('doseReminders/dose-1').get()).get('active'), false);
+  assert.equal(await processDoseReminders(db, messaging, t0 + 9 * 60 * 1000), 0);
+});
+test('low-stock alerts (SMS + push) fire at 15, 10, and 5 remaining and reset on refill', async () => {
+  await notificationFixture();
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
+  const compId = `${deviceId}_comp_1`;
+  const base = {deviceId, patientUid, compartmentNumber: 1, medicationName: 'Private Med', maxCapacity: 20};
+
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 16}, {...base, stockCount: 15});
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 16}, {...base, stockCount: 15});
+  assert.equal(sent.length, 2);
+  assert.equal((await db.collection('sms_queue').get()).size, 1);
+  assert.match((await db.collection('sms_queue').get()).docs[0].get('message'), /15 pills remaining/);
+
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 15}, {...base, stockCount: 14});
+  assert.equal(sent.length, 2);
+
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 11}, {...base, stockCount: 10});
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 6}, {...base, stockCount: 5});
+  assert.equal(sent.length, 6);
+  assert.equal((await db.collection('sms_queue').get()).size, 3);
+
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 5}, {...base, stockCount: 20});
+  assert.equal(sent.length, 6);
+  await notifyStockChange(db, messaging, compId, {...base, stockCount: 16}, {...base, stockCount: 15});
+  assert.equal(sent.length, 8);
+  assert.equal((await db.collection('sms_queue').get()).size, 4);
+});
+test('unconfirmed and dispense_blocked outcomes trigger SMS and push alerts', async () => {
+  await notificationFixture();
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
+  await notifyDispense(db, messaging, 'ev-unconfirmed', event('unconfirmed'));
+  await notifyDispense(db, messaging, 'ev-blocked', event('dispense_blocked'));
+  assert.equal(sent.length, 4);
+  assert.equal((await db.collection('sms_queue').get()).size, 2);
+});
+test('standalone notification worker handles health check, dispense, stock drop, emergency, and confirmation', async () => {
+  await notificationFixture();
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
+  await db.doc(`compartments/${deviceId}_comp_1`).update({medicationName: 'Private Med', stockCount: 16, maxCapacity: 20});
+
+  const worker = await startNotificationWorker({db, messaging, port: 0, reminderPollMs: 60000});
+  try {
+    const health = await fetch(`http://127.0.0.1:${worker.port}/health`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
+
+    await new Promise((r) => setTimeout(r, 150));
+
+    await db.doc('dispensingLogs/worker-dose-1').set({...event('dispensed'), createdAt: Timestamp.now(), timestamp: Timestamp.now()});
+    await db.doc(`compartments/${deviceId}_comp_1`).update({stockCount: 15});
+    await db.doc('emergencyRequests/worker-sos-1').set({...event('requested'), requestedAt: Timestamp.now()});
+
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && (sent.length < 6 || (await db.collection('sms_queue').get()).size < 1)) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal(sent.length, 6);
+    assert.equal((await db.collection('sms_queue').get()).size, 1);
+    assert.equal((await db.doc('doseReminders/worker-dose-1').get()).get('active'), true);
+
+    await db.doc('dispensingLogs/worker-dose-1').update({status: 'taken'});
+    const stopDeadline = Date.now() + 5000;
+    while (Date.now() < stopDeadline && (await db.doc('doseReminders/worker-dose-1').get()).get('active') !== false) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal((await db.doc('doseReminders/worker-dose-1').get()).get('active'), false);
+  } finally {
+    await worker.close();
+  }
 });

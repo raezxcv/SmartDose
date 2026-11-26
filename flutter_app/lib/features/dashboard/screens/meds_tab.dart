@@ -1372,7 +1372,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final generation = _scopeGeneration;
     final name = (data['medicationName'] as String? ?? '').trim();
     if (name.isEmpty || ref == null) return;
-    final maxCapacity = data['maxCapacity'] as int? ?? 30;
+    final maxCapacity = data['maxCapacity'] as int? ?? 20;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1450,7 +1450,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final stockCtrl =
         TextEditingController(text: (data['stockCount'] ?? 0).toString());
     final maxCtrl =
-        TextEditingController(text: (data['maxCapacity'] ?? 30).toString());
+        TextEditingController(text: (data['maxCapacity'] ?? 20).toString());
 
     final theme = Theme.of(context);
     final cardBgColor = theme.cardTheme.color ?? theme.colorScheme.surface;
@@ -1859,7 +1859,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         occupiedCount++;
         if (stock == 0) {
           emptyCount++;
-        } else if (stock <= 3) {
+        } else if (stock <= 5) {
           lowCount++;
         }
       } else {
@@ -1928,11 +1928,11 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final medName = (data['medicationName'] as String? ?? '').trim();
     final dosage = data['dosage'] as String? ?? '';
     final stock = data['stockCount'] as int? ?? 0;
-    final maxCap = data['maxCapacity'] as int? ?? 30;
+    final maxCap = data['maxCapacity'] as int? ?? 20;
     final isAssigned = medName.isNotEmpty;
 
     final progress = maxCap > 0 ? (stock / maxCap).clamp(0.0, 1.0) : 0.0;
-    final isLow = isAssigned && stock <= 3 && stock > 0;
+    final isLow = isAssigned && stock <= 5 && stock > 0;
     final isEmpty = isAssigned && stock == 0;
     final lastRefilled = data['lastRefilledAt'] as Timestamp?;
     final refilledStr = lastRefilled != null
