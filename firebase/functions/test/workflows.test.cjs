@@ -238,6 +238,8 @@ test('unconfirmed dispensed dose escalates to missed push + SMS at 30 minutes', 
   assert.equal(sent[18].data.type, 'missed');
   assert.equal((await db.doc('doseReminders/dose-miss-1').get()).get('active'), false);
   assert.equal((await db.doc('doseReminders/dose-miss-1').get()).get('missedNotified'), true);
+  assert.equal((await db.doc('dispensingLogs/dose-miss-1').get()).get('status'), 'missed');
+  assert.match((await db.doc('dispensingLogs/dose-miss-1').get()).get('reason'), /30 minutes/);
   const sms = (await db.collection('sms_queue').get()).docs;
   assert.equal(sms.length, 1);
   assert.match(sms[0].get('message'), /NOT confirmed taken within 30 minutes/);

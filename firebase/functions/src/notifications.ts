@@ -314,8 +314,9 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
       await reminderDoc.ref.update({active: false, updatedAt: FieldValue.serverTimestamp()});
       continue;
     }
+    const logRef = db.doc(`dispensingLogs/${logId}`);
     const [logSnap, caregiverUids] = await Promise.all([
-      db.doc(`dispensingLogs/${logId}`).get(),
+      logRef.get(),
       verifyDevicePatientBinding(db, patientUid, deviceId),
     ]);
     if (!logSnap.exists || logSnap.get("status") !== "dispensed" || !caregiverUids) {
@@ -323,8 +324,12 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
       continue;
     }
     const action = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(reminderDoc.ref);
+      const [snap, currentLog] = await Promise.all([tx.get(reminderDoc.ref), tx.get(logRef)]);
       if (!snap.exists || snap.get("active") !== true) return null;
+      if (!currentLog.exists || currentLog.get("status") !== "dispensed") {
+        tx.update(reminderDoc.ref, {active: false, updatedAt: FieldValue.serverTimestamp()});
+        return null;
+      }
       const nextDue = snap.get("nextReminderAt");
       const expiresAt = snap.get("expiresAt");
       if (!(nextDue instanceof Timestamp) || !(expiresAt instanceof Timestamp)) {
@@ -335,11 +340,17 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
       const expiresMs = expiresAt.toMillis();
       if (dueMs > nowMs) return null;
       if (dueMs >= expiresMs) {
+        const missedAt = Timestamp.fromMillis(nowMs);
         tx.update(reminderDoc.ref, {
           active: false,
           missedNotified: true,
-          missedAt: Timestamp.fromMillis(nowMs),
+          missedAt,
           updatedAt: FieldValue.serverTimestamp(),
+        });
+        tx.update(logRef, {
+          status: "missed",
+          missedAt,
+          reason: "Not confirmed taken within 30 minutes",
         });
         return {type: "missed" as const};
       }
