@@ -423,14 +423,14 @@ void main() {
     await tester.pumpWidget(app(
         PatientAlertsTab(firestore: db, currentUserUid: () => 'caregiver-a')));
     await settle(tester);
-    expect(find.text('I took this medication'), findsNothing);
+    expect(find.text('Mark as Taken'), findsNothing);
 
     // Patient inbox shows the button and marks dispensingLogs/dose-1 taken.
     await tester.pumpWidget(
         app(PatientAlertsTab(firestore: db, currentUserUid: () => 'patient-a')));
     await settle(tester);
-    expect(find.text('I took this medication'), findsOneWidget);
-    await tester.tap(find.text('I took this medication'));
+    expect(find.text('Mark as Taken'), findsOneWidget);
+    await tester.tap(find.text('Mark as Taken'));
     await settle(tester);
 
     expect(db.documents['dispensingLogs/dose-1']!['status'], 'taken');
@@ -440,7 +440,7 @@ void main() {
         db.documents['notifications/patient-a/items/reminder_dose-1_r1']![
             'isRead'],
         true);
-    expect(find.text('I took this medication'), findsNothing);
+    expect(find.text('Mark as Taken'), findsNothing);
     expect(find.text('Confirmed taken'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

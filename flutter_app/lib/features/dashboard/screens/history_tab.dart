@@ -412,7 +412,7 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                 OutlinedButton.icon(
                     onPressed: () => _confirmTaken(item, ctx),
                     icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('I took this medication')),
+                    label: const Text('Mark as Taken')),
               ],
               const SizedBox(height: 20),
               SizedBox(

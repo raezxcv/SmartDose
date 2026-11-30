@@ -752,7 +752,7 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                                         label: Text(
                                           isConfirming
                                               ? 'Confirming...'
-                                              : 'I took this medication',
+                                              : 'Mark as Taken',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w600),
                                         ),

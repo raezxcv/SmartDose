@@ -1,7 +1,7 @@
 name: smartdose
 description: SmartDose — Android-first patient & caregiver medication management app.
 publish_to: 'none'
-version: 1.2.14+48026
+version: 1.2.15+48027
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
