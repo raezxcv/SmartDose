@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:smartdose/shared/widgets/app_avatar.dart';
 import 'package:smartdose/features/pairing/services/pairing_service.dart';
 import 'package:smartdose/services/initial_data_stream.dart';
+import 'package:smartdose/services/medication_confirmation_service.dart';
 import 'package:smartdose/services/person_photo_url.dart';
 import 'package:smartdose/shared/widgets/smartdose_loading.dart';
 
@@ -35,6 +36,9 @@ class PatientAlertsTab extends StatefulWidget {
 class _PatientAlertsTabState extends State<PatientAlertsTab> {
   Stream<QuerySnapshot<Map<String, dynamic>>>? _notificationsStream;
   final Set<String> _markingRead = {};
+  final Set<String> _confirmingLogIds = {};
+  final Set<String> _confirmedLogIds = {};
+  final Set<String> _closedLogIds = {};
   bool _markingAllRead = false;
   FirebaseFirestore get _db => widget.firestore ?? FirebaseFirestore.instance;
   String? get _currentUid => widget.currentUserUid != null
@@ -280,6 +284,67 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
     }
   }
 
+  Future<void> _confirmDoseTaken(
+      String notifDocId, String logId, String patientUid) async {
+    final actor = _currentUid;
+    final inboxUid = _uid;
+    if (actor == null ||
+        inboxUid == null ||
+        actor != patientUid ||
+        !_confirmingLogIds.add(logId)) {
+      return;
+    }
+    setState(() {});
+    try {
+      await MedicationConfirmationService(_db, timeout: widget.loadTimeout)
+          .confirmTaken(logId: logId, patientUid: patientUid, actorUid: actor);
+      if (mounted) {
+        setState(() => _confirmedLogIds.add(logId));
+      }
+      await _db
+          .collection('notifications')
+          .doc(inboxUid)
+          .collection('items')
+          .doc(notifDocId)
+          .update({'isRead': true})
+          .timeout(widget.loadTimeout)
+          .catchError((Object _) {});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Medication marked as taken. Reminders stopped.'),
+            backgroundColor: Color(0xFF00A36C),
+          ),
+        );
+      }
+    } on StateError {
+      if (mounted) {
+        setState(() => _closedLogIds.add(logId));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This dose has already been confirmed or expired.'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Could not confirm medication right now. Check connection and try again.'),
+            backgroundColor: Color(0xFFEF4444),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _confirmingLogIds.remove(logId));
+      } else {
+        _confirmingLogIds.remove(logId);
+      }
+    }
+  }
+
   Future<void> _markAllReadInternal() async {
     if (_markingAllRead) return;
     final uid = _uid;
@@ -438,8 +503,18 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                   ),
                 )
               else
-                Column(
-                  children: docs.map((doc) {
+                Builder(builder: (context) {
+                  final resolvedLogIds = <String>{
+                    ..._confirmedLogIds,
+                    ..._closedLogIds,
+                    for (final doc in docs)
+                      if ((doc.data()['type'] == 'taken' ||
+                              doc.data()['type'] == 'missed') &&
+                          doc.data()['sourceLogId'] is String)
+                        doc.data()['sourceLogId'] as String,
+                  };
+                  return Column(
+                    children: docs.map((doc) {
                     final data = doc.data();
                     final docId = doc.id;
                     final title = data['title'] as String? ?? 'Alert';
@@ -448,6 +523,31 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                     final isRead = data['isRead'] as bool? ?? false;
                     final createdAt = data['createdAt'];
                     final timeStr = _formatTimestamp(createdAt);
+                    final rawSourceLogId = data['sourceLogId'];
+                    final rawLogId = data['logId'];
+                    final sourceLogId =
+                        rawSourceLogId is String && rawSourceLogId.isNotEmpty
+                            ? rawSourceLogId
+                            : (type == 'dispense' &&
+                                    title == 'Medication dispensed' &&
+                                    rawLogId is String &&
+                                    rawLogId.isNotEmpty
+                                ? rawLogId
+                                : null);
+                    final alertPatientUid = data['patientUid'];
+                    final isPatientActor = alertPatientUid is String &&
+                        _currentUid != null &&
+                        _currentUid == alertPatientUid;
+                    final canConfirmTaken = isPatientActor &&
+                        sourceLogId != null &&
+                        (type == 'reminder' ||
+                            (type == 'dispense' &&
+                                title == 'Medication dispensed')) &&
+                        !resolvedLogIds.contains(sourceLogId);
+                    final isConfirming = sourceLogId != null &&
+                        _confirmingLogIds.contains(sourceLogId);
+                    final confirmedHere = sourceLogId != null &&
+                        _confirmedLogIds.contains(sourceLogId);
 
                     if (type == 'pairing_request') {
                       return _buildPairingRequestCard(
@@ -613,6 +713,61 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                                           color: secondaryTextColor),
                                     ),
                                   ],
+                                  if (canConfirmTaken) ...[
+                                    const SizedBox(height: 12),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                        onPressed: isConfirming
+                                            ? null
+                                            : () => _confirmDoseTaken(
+                                                  docId,
+                                                  sourceLogId,
+                                                  alertPatientUid,
+                                                ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              const Color(0xFF00A36C),
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 10, horizontal: 14),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                        ),
+                                        icon: isConfirming
+                                            ? const SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                LucideIcons.checkCircle2,
+                                                size: 18),
+                                        label: Text(
+                                          isConfirming
+                                              ? 'Confirming...'
+                                              : 'I took this medication',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ),
+                                  ] else if (confirmedHere) ...[
+                                    const SizedBox(height: 8),
+                                    const Text(
+                                      'Confirmed taken',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF00A36C)),
+                                    ),
+                                  ],
                                   const SizedBox(height: 8),
                                   Text(
                                     timeStr,
@@ -630,7 +785,8 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                       ),
                     );
                   }).toList(),
-                ),
+                );
+                }),
             ],
           ),
         );

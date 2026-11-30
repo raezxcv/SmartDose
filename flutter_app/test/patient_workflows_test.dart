@@ -388,6 +388,64 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     db.dispose();
   });
+
+  testWidgets(
+      'patient confirms dispensed dose from Alerts reminder card while caregiver cannot',
+      (tester) async {
+    final db = MemoryFirestore({
+      'dispensingLogs/dose-1': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'status': 'dispensed',
+        'timestamp': Timestamp.fromDate(today),
+      },
+      'notifications/patient-a/items/reminder_dose-1_r1': {
+        'title': 'Medication reminder',
+        'body': 'Please take your medication and confirm in SmartDose.',
+        'type': 'reminder',
+        'patientUid': 'patient-a',
+        'sourceLogId': 'dose-1',
+        'isRead': false,
+        'createdAt': Timestamp.fromDate(today),
+      },
+      'notifications/caregiver-a/items/reminder_dose-1_r1': {
+        'title': 'Medication reminder',
+        'body': 'Patient dose not yet confirmed.',
+        'type': 'reminder',
+        'patientUid': 'patient-a',
+        'sourceLogId': 'dose-1',
+        'isRead': false,
+        'createdAt': Timestamp.fromDate(today),
+      },
+    });
+
+    // Caregiver inbox must not show patient intake confirmation button.
+    await tester.pumpWidget(app(
+        PatientAlertsTab(firestore: db, currentUserUid: () => 'caregiver-a')));
+    await settle(tester);
+    expect(find.text('I took this medication'), findsNothing);
+
+    // Patient inbox shows the button and marks dispensingLogs/dose-1 taken.
+    await tester.pumpWidget(
+        app(PatientAlertsTab(firestore: db, currentUserUid: () => 'patient-a')));
+    await settle(tester);
+    expect(find.text('I took this medication'), findsOneWidget);
+    await tester.tap(find.text('I took this medication'));
+    await settle(tester);
+
+    expect(db.documents['dispensingLogs/dose-1']!['status'], 'taken');
+    expect(db.documents['dispensingLogs/dose-1']!['patientConfirmedBy'],
+        'patient-a');
+    expect(
+        db.documents['notifications/patient-a/items/reminder_dose-1_r1']![
+            'isRead'],
+        true);
+    expect(find.text('I took this medication'), findsNothing);
+    expect(find.text('Confirmed taken'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    db.dispose();
+  });
 }
 
 class _Auth implements FirebaseAuth {

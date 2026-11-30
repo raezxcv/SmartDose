@@ -214,8 +214,13 @@ unsigned long lastHardwareAccessCheck = 0;
 RTC_DS3231 rtc;
 
 // ── LCD ───────────────────────────────────────────────────────────────────────
-#define LCD_ADDR 0x27
-LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
+static uint8_t activeLcdAddr = 0x27;
+#define LCD_ADDR activeLcdAddr
+static LiquidCrystal_I2C lcd27(0x27, 16, 2);
+static LiquidCrystal_I2C lcd3F(0x3F, 16, 2);
+static LiquidCrystal_I2C* pLcd = &lcd27;
+static LiquidCrystal_I2C* customLcd = nullptr;
+#define lcd (*pLcd)
 
 // ── Sensor Pins ───────────────────────────────────────────────────────────────
 const int HALL_PIN          = 35;
@@ -458,6 +463,11 @@ QueueHandle_t pairingCodeQueue = nullptr;    // main -> cloud; plaintext never u
 QueueHandle_t contactCacheQueue = nullptr;   // cloud -> main; immutable emergency numbers
 QueueHandle_t localSmsJobQueue = nullptr;    // main -> UART; no internet dependency
 QueueHandle_t localSmsResultQueue = nullptr; // UART -> main; no automatic unknown replay
+struct DoseReminderRef {
+  char eventId[64];
+};
+QueueHandle_t doseReminderTrackQueue = nullptr; // main -> cloud, overwrite length 1
+QueueHandle_t doseReminderAckQueue = nullptr;   // cloud -> main, overwrite length 1
 bool smsWorkerReady = false;
 void cloudTask(void* parameter);
 void smsTask(void* parameter);
@@ -598,6 +608,9 @@ void processHardwareRequest();
 void handleButtons();
 void triggerEmergencySOS();
 void serviceLocalEmergencyButton();
+void armDosePickupReminder(const char* eventId, int slot);
+void stopDosePickupReminder(const char* line1, const char* line2);
+void serviceDosePickupReminder();
 void waitForLocalHardware(uint32_t duration);
 void checkBackgroundLDR();
 void updateLCDDisplay();
@@ -729,6 +742,105 @@ static bool localSmsInFlight = false, localSmsQuarantined = false, offlineOutage
 static int localSmsAlertIndex = -1, localSmsRecipient = -1;
 static uint32_t localSmsRetryAt[3][OFFLINE_CONTACT_LIMIT] = {};
 static char localSmsOutcome[17] = "none";
+
+static const uint32_t DOSE_REMINDER_INTERVAL_MS = 180000UL;
+static const uint32_t DOSE_REMINDER_WINDOW_MS   = 1800000UL;
+static const int BUZZER_LOUD_HZ_A = 2400;
+static const int BUZZER_LOUD_HZ_B = 2700;
+static bool doseReminderActive = false;
+static uint8_t doseReminderSlot = 0;
+static uint32_t doseReminderStartedMs = 0;
+static uint32_t doseReminderLastBuzzMs = 0;
+static uint8_t doseReminderBeepStep = 0;
+static uint32_t doseReminderBeepNextMs = 0;
+static char doseReminderEventId[64] = "";
+static uint32_t doseReminderOkHoldStartMs = 0;
+
+void armDosePickupReminder(const char* eventId, int slot) {
+  const uint32_t now = millis();
+  doseReminderActive = true;
+  doseReminderSlot = uint8_t(slot);
+  doseReminderStartedMs = now;
+  doseReminderLastBuzzMs = now;
+  doseReminderBeepStep = 0;
+  doseReminderOkHoldStartMs = 0;
+  if (eventId && eventId[0]) strlcpy(doseReminderEventId, eventId, sizeof(doseReminderEventId));
+  else doseReminderEventId[0] = '\0';
+  if (doseReminderTrackQueue) {
+    DoseReminderRef ref = {};
+    strlcpy(ref.eventId, doseReminderEventId, sizeof(ref.eventId));
+    xQueueOverwrite(doseReminderTrackQueue, &ref);
+  }
+}
+
+void stopDosePickupReminder(const char* line1, const char* line2) {
+  doseReminderActive = false;
+  doseReminderBeepStep = 0;
+  doseReminderOkHoldStartMs = 0;
+  doseReminderEventId[0] = '\0';
+  noTone(BUZZER_PIN);
+  if (doseReminderTrackQueue) {
+    DoseReminderRef cleared = {};
+    xQueueOverwrite(doseReminderTrackQueue, &cleared);
+  }
+  if (line1 && line1[0]) showLocalNotice(line1, line2 ? line2 : "", 2000);
+}
+
+void serviceDosePickupReminder() {
+  if (!doseReminderActive) return;
+  if (isOperationActive) {
+    if (doseReminderBeepStep) {
+      doseReminderBeepStep = 0;
+      noTone(BUZZER_PIN);
+    }
+    doseReminderOkHoldStartMs = 0;
+    return;
+  }
+  const uint32_t now = millis();
+  // Holding Button 4 (OK) for 600 ms silences the panel reminder if the patient
+  // took the medication without opening the mobile app first.
+  if (digitalRead(BTN_PINS[3]) == LOW) {
+    if (!doseReminderOkHoldStartMs) doseReminderOkHoldStartMs = now;
+    else if (uint32_t(now - doseReminderOkHoldStartMs) >= 600UL) {
+      currentMainMode = MODE_SELECT_MENU;
+      dispState = DISP_SELECT_SLOT;
+      refillState = REFILL_SELECT_SLOT;
+      stopDosePickupReminder("Dose retrieved", "Reminder stopped");
+      tone(BUZZER_PIN, 2637, 120);
+      return;
+    }
+  } else {
+    doseReminderOkHoldStartMs = 0;
+  }
+
+  if (doseReminderBeepStep > 0 && int32_t(now - doseReminderBeepNextMs) >= 0) {
+    if (doseReminderBeepStep <= 7 && (doseReminderBeepStep % 2 == 1)) {
+      const int freq = (doseReminderBeepStep % 4 == 1) ? BUZZER_LOUD_HZ_A : BUZZER_LOUD_HZ_B;
+      const int dur = (doseReminderBeepStep == 7) ? 320 : 220;
+      tone(BUZZER_PIN, freq, dur);
+      doseReminderBeepNextMs = now + uint32_t(dur) + 90UL;
+      doseReminderBeepStep++;
+    } else if (doseReminderBeepStep <= 7) {
+      noTone(BUZZER_PIN);
+      doseReminderBeepNextMs = now + 20UL;
+      doseReminderBeepStep++;
+    } else {
+      noTone(BUZZER_PIN);
+      doseReminderBeepStep = 0;
+    }
+  }
+
+  if (uint32_t(now - doseReminderLastBuzzMs) >= DOSE_REMINDER_INTERVAL_MS) {
+    if (uint32_t(now - doseReminderStartedMs) > DOSE_REMINDER_WINDOW_MS) {
+      stopDosePickupReminder(nullptr, nullptr);
+      return;
+    }
+    doseReminderLastBuzzMs = now;
+    doseReminderBeepStep = 1;
+    doseReminderBeepNextMs = now;
+    showLocalNotice("Take medication!", "C" + String(doseReminderSlot) + " Hold OK/App", 6000);
+  }
+}
 
 bool validOfflinePhone(const char* phone) {
   if (!phone || !boundedLocalEventString(phone, 32)) return false;
@@ -1335,6 +1447,9 @@ bool queueLocalEvent(LocalEventKind kind, int slot, int quantity, const String& 
   }
   saveLocalOutbox();
   publishLocalSnapshot();
+  if (kind == EV_DISPENSE && status == "dispensed") {
+    armDosePickupReminder(event.id, slot);
+  }
   return true;
 }
 
@@ -1367,6 +1482,12 @@ void processCloudMessages() {
   if (!localEventInFlight && localOutbox.count && localEventQueue &&
       xQueueSend(localEventQueue, &localOutbox.entries[0], 0) == pdTRUE) {
     localEventInFlight = true;
+  }
+  DoseReminderRef reminderAck = {};
+  if (doseReminderAckQueue && xQueueReceive(doseReminderAckQueue, &reminderAck, 0) == pdTRUE) {
+    if (doseReminderActive && (!doseReminderEventId[0] || strcmp(reminderAck.eventId, doseReminderEventId) == 0)) {
+      stopDosePickupReminder("Dose confirmed", "Reminder cleared");
+    }
   }
   uint32_t utc = 0;
   if (clockUpdateQueue && xQueueReceive(clockUpdateQueue, &utc, 0) == pdTRUE && rtcReady && utc >= 1700000000) {
@@ -1647,11 +1768,12 @@ bool wiggleDispenseServo(int baseAngle, int slot) {
 }
 
 void playDispenseCompletionChime() {
-  tone(BUZZER_PIN, 523, 150);
+  // Resonant passive-piezo band (2.1-2.6 kHz) for noticeably higher volume.
+  tone(BUZZER_PIN, 2093, 150);
   waitForLocalHardware(100);
-  tone(BUZZER_PIN, 659, 150);
+  tone(BUZZER_PIN, 2349, 150);
   waitForLocalHardware(100);
-  tone(BUZZER_PIN, 784, 250);
+  tone(BUZZER_PIN, 2637, 300);
 }
 
 bool executeDispenseCycle(int slot, int quantity, String triggerType, String scheduleId,
@@ -1753,7 +1875,7 @@ bool executeDispenseCycle(int slot, int quantity, String triggerType, String sch
     serviceLocalEmergencyButton();
     gateServo.write(GATE_OPEN); waitForLocalHardware(400);
     gateServo.write(GATE_CLOSED); waitForLocalHardware(150);
-    tone(BUZZER_PIN, 1046, 100);
+    tone(BUZZER_PIN, 2637, 110);
   }
   gateServo.write(GATE_CLOSED);
   bool success = droppedCount == quantity;
@@ -1770,7 +1892,7 @@ bool executeDispenseCycle(int slot, int quantity, String triggerType, String sch
     persistAutomaticPause(false);
     playDispenseCompletionChime();
   } else {
-    tone(BUZZER_PIN, 150, 400);
+    tone(BUZZER_PIN, 1800, 400);
   }
   isOperationActive = false;
   lastLcdLine1 = "";
@@ -1802,7 +1924,7 @@ bool executeRefillCycle(int slot, int quantity) {
   logServoMotion("refill", slot, quantity);
   if (!homeCarousel()) {
     persistAutomaticPause(true);
-    tone(BUZZER_PIN, 150, 400);
+    tone(BUZZER_PIN, 1800, 400);
     isOperationActive = false;
     lastLcdLine1 = "";
     lastLcdLine2 = "";
@@ -1819,7 +1941,7 @@ bool executeRefillCycle(int slot, int quantity) {
   bool returnedHome = homeCarousel();
   bool success = returnedHome && eventQueued;
   if (!success) persistAutomaticPause(true);
-  tone(BUZZER_PIN, success ? 440 : 150, success ? 200 : 400);
+  tone(BUZZER_PIN, success ? 2200 : 1800, success ? 200 : 400);
   isOperationActive = false;
   lastLcdLine1 = "";
   lastLcdLine2 = "";
@@ -1831,7 +1953,7 @@ bool executeRefillCycle(int slot, int quantity) {
 
 void triggerEmergencySOS() {
   bool queued = queueLocalEvent(EV_SOS, 0, 0, "requested", false, "hardware_sos", "");
-  tone(BUZZER_PIN, 880, 500);
+  tone(BUZZER_PIN, 2700, 600);
 
   localSosPending = false;
   showLocalNotice("! LOCAL SOS !", !queued ? "Sync queue full" : localPatientUid.isEmpty() ? "No contact link" : "Alert queued", 2500);
@@ -1947,6 +2069,66 @@ bool lcdWriteByte(uint8_t value, bool data) {
       lcdWriteNibble(((value << 4) & 0xf0) | mode);
 }
 
+bool selectLcdAddress(uint8_t addr, bool verboseLog) {
+  if (addr == 0x27) {
+    activeLcdAddr = 0x27;
+    pLcd = &lcd27;
+  } else if (addr == 0x3F) {
+    activeLcdAddr = 0x3F;
+    pLcd = &lcd3F;
+  } else if (addr != 0) {
+    if (activeLcdAddr != addr || !customLcd) {
+      delete customLcd;
+      customLcd = new LiquidCrystal_I2C(addr, 16, 2);
+    }
+    activeLcdAddr = addr;
+    pLcd = customLcd;
+  } else {
+    return false;
+  }
+  if (verboseLog) Serial.printf("[LCD] Auto-selected LCD at I2C address 0x%02X\n", addr);
+  return true;
+}
+
+bool probeAndSelectLcdAddress(bool verboseLog) {
+  Wire.beginTransmission(activeLcdAddr);
+  if (Wire.endTransmission() == 0) {
+    if (verboseLog) Serial.printf("[LCD] Detected LCD at active I2C address 0x%02X\n", activeLcdAddr);
+    return true;
+  }
+  uint8_t detectedAddr = 0;
+  if (verboseLog) {
+    Serial.println("[I2C] Scanning I2C bus (SDA=21, SCL=22)...");
+    for (uint8_t address = 1; address < 127; address++) {
+      Wire.beginTransmission(address);
+      if (Wire.endTransmission() == 0) {
+        Serial.printf("[I2C] Device detected at 0x%02X\n", address);
+        if ((address >= 0x20 && address <= 0x27) || (address >= 0x38 && address <= 0x3F)) {
+          if (detectedAddr == 0 || address == 0x27 || address == 0x3F) detectedAddr = address;
+        }
+      }
+    }
+  } else {
+    for (uint8_t candidate : {uint8_t(0x27), uint8_t(0x3F)}) {
+      Wire.beginTransmission(candidate);
+      if (Wire.endTransmission() == 0) { detectedAddr = candidate; break; }
+    }
+    if (!detectedAddr) {
+      for (uint8_t addr = 0x20; addr <= 0x27; addr++) {
+        Wire.beginTransmission(addr);
+        if (Wire.endTransmission() == 0) { detectedAddr = addr; break; }
+      }
+    }
+    if (!detectedAddr) {
+      for (uint8_t addr = 0x38; addr <= 0x3F; addr++) {
+        Wire.beginTransmission(addr);
+        if (Wire.endTransmission() == 0) { detectedAddr = addr; break; }
+      }
+    }
+  }
+  return selectLcdAddress(detectedAddr, verboseLog);
+}
+
 // Reproduce the installed library's HD44780 initialization, incrementally.
 // Never use lcd.init() here: that library blocks for more than one second.
 // The time waits are non-blocking; a nibble's low/high/low enable pulse is
@@ -1957,8 +2139,7 @@ bool lcdConnectionReady() {
   const uint32_t now = millis();
   if (lcdRecoveryStage == 0) {
     if (lcdProbeStarted && uint32_t(now - lastLcdProbe) < 5000UL) return false;
-    Wire.beginTransmission(LCD_ADDR);
-    if (Wire.endTransmission() != 0) {
+    if (!probeAndSelectLcdAddress(false)) {
       lcdRecoveryFailed();
       return false;
     }
@@ -2105,16 +2286,19 @@ void setup() {
   Wire.begin(21, 22);
   Wire.setTimeOut(50);
   Wire.setClock(100000);
-  Wire.beginTransmission(LCD_ADDR);
-  if (Wire.endTransmission() == 0) {
+  delay(150);
+  if (probeAndSelectLcdAddress(true)) {
     // Startup retains the library initialization; all later recoveries are
     // incremental and do not call this blocking initializer.
     lcd.init();
     lcd.backlight();
+    lcd.clear();
+    Wire.begin(21, 22);
+    Wire.setTimeOut(50);
     Wire.setClock(100000); // lcd.init() calls Wire.begin().
   } else {
     lcdRecoveryFailed();
-    Serial.println("[LCD] Not responding at startup; retrying while idle.");
+    Serial.println("[LCD] Not responding at startup (checked 0x27/0x3F); retrying while idle.");
   }
   rtcReady = rtc.begin();
   if (rtcReady && !rtc.lostPower()) {
@@ -2168,6 +2352,8 @@ void setup() {
   cloudStatusQueue = xQueueCreate(1, sizeof(CloudStatus));
   clockUpdateQueue = xQueueCreate(1, sizeof(uint32_t));
   restartReadyQueue = xQueueCreate(1, sizeof(bool));
+  doseReminderTrackQueue = xQueueCreate(1, sizeof(DoseReminderRef));
+  doseReminderAckQueue = xQueueCreate(1, sizeof(DoseReminderRef));
   smsJobQueue = xQueueCreate(1, sizeof(SmsJob));
   smsResultQueue = xQueueCreate(1, sizeof(SmsResult));
   // Home with the gate closed before accepting remote commands or schedules.
@@ -2193,7 +2379,7 @@ void setup() {
   } else {
     Serial.println("[Cloud] Queue allocation failed; local controls are still ready.");
   }
-  tone(BUZZER_PIN, 523, 200);
+  tone(BUZZER_PIN, 2200, 200);
   // Visible during standalone tests, when the enclosure blocks USB/button access.
   // This is a timed notice, not a delay: controls and SOS remain responsive.
   showLocalNotice(startupHomed ? String("SmartDose ") + FIRMWARE_VERSION : "Homing failed",
@@ -2204,6 +2390,7 @@ void loop() {
   // Never put Wi-Fi/Firebase/SMS calls in this loop or its physical call paths.
   processCloudMessages();
   handleButtons();
+  serviceDosePickupReminder();
   serviceOfflineSms();
   processHardwareRequest();
   checkOfflineSchedules();
@@ -4305,7 +4492,8 @@ void cloudTask(void* parameter) {
   (void)parameter;
   unsigned long lastWifi = 0, lastCloudHeartbeat = 0, lastCommands = 0;
   unsigned long lastConfig = 0, lastSchedules = 0, lastSms = 0, lastClock = 0;
-  unsigned long lastContacts = 0;
+  unsigned long lastContacts = 0, lastReminderStatusCheck = 0;
+  char cloudReminderEventId[64] = "";
   uint8_t backgroundSlot = 0;
   bool registered = false, hadWifi = false;
   for (;;) {
@@ -4327,6 +4515,11 @@ void cloudTask(void* parameter) {
     }
     cloudProcessResult();
     cloudPublishStatus();
+    DoseReminderRef tracked = {};
+    if (doseReminderTrackQueue && xQueueReceive(doseReminderTrackQueue, &tracked, 0) == pdTRUE) {
+      strlcpy(cloudReminderEventId, tracked.eventId, sizeof(cloudReminderEventId));
+      lastReminderStatusCheck = millis();
+    }
     if (cloudRequestInFlight || cloudRestartAwaitingHardware) {
       // Hardware/result acknowledgement wins over every optional HTTP job.
       vTaskDelay(pdMS_TO_TICKS(25));
@@ -4386,6 +4579,24 @@ void cloudTask(void* parameter) {
       case 8:
         if (!lastContacts || uint32_t(millis() - lastContacts) >= 300000UL) {
           cloudDownloadEmergencyContacts(); lastContacts = millis();
+        } else if (idle && cloudReminderEventId[0] &&
+            uint32_t(millis() - lastReminderStatusCheck) >= 15000UL) {
+          lastReminderStatusCheck = millis();
+          if (verifyHardwareAccess()) {
+            DynamicJsonDocument logDoc(2048);
+            if (firestoreGet("dispensingLogs/" + cloudEncode(String(cloudReminderEventId)) + "?mask.fieldPaths=status", logDoc)) {
+              JsonObject fields = logDoc["fields"].as<JsonObject>();
+              String status = fsString(fields, "status");
+              if (status == "taken" || status == "late" || status == "missed") {
+                if (doseReminderAckQueue) {
+                  DoseReminderRef ack = {};
+                  strlcpy(ack.eventId, cloudReminderEventId, sizeof(ack.eventId));
+                  xQueueOverwrite(doseReminderAckQueue, &ack);
+                }
+                cloudReminderEventId[0] = '\0';
+              }
+            }
+          }
         }
         break;
     }
