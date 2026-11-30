@@ -2524,9 +2524,19 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
               if (expiredOnce) const Text(
                   'This one-time schedule has passed. Verify the intended date and time.'),
               if (widget.isCaregiver)
-                TextButton(
-                  onPressed: () => _showMedicationSheet(editDoc: doc),
-                  child: const Text('Review schedule'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () => _showMedicationSheet(editDoc: doc),
+                      child: const Text('Review schedule'),
+                    ),
+                    if (expiredOnce && !mismatch)
+                      TextButton(
+                        onPressed: () => _deleteSchedule(doc),
+                        child: const Text('Remove expired'),
+                      ),
+                  ],
                 ),
             ],
           ),

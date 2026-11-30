@@ -1060,6 +1060,38 @@ int scheduleJournalSlot(const ScheduleJournal& journal, uint64_t key, uint32_t d
   return available; // Never evict a different dose already attempted today.
 }
 
+void pruneUnusedScheduleCacheKeys(uint8_t keepCount) {
+  if (!preferencesReady) return;
+  for (uint8_t i = keepCount; i < OFFLINE_SCHEDULE_LIMIT; i++) {
+    char key[12];
+    snprintf(key, sizeof(key), "sch%u", unsigned(i));
+    if (localPreferences.isKey(key)) localPreferences.remove(key);
+  }
+}
+
+void reclaimNvsCacheForSafetyWrite(bool keepOutbox) {
+  if (!preferencesReady) return;
+  localScheduleCacheReady = false;
+  if (localPreferences.isKey("schValid")) localPreferences.remove("schValid");
+  if (localPreferences.isKey("schHeader")) localPreferences.remove("schHeader");
+  pruneUnusedScheduleCacheKeys(0);
+  localContacts = {};
+  if (localPreferences.isKey("cgContacts")) localPreferences.remove("cgContacts");
+  if (!keepOutbox && localOutbox.count == 0 && localPreferences.isKey("outbox")) {
+    localPreferences.remove("outbox");
+  }
+  for (const char* legacyNs : {"smartdose", "smartdose32"}) {
+    Preferences legacy;
+    if (legacy.begin(legacyNs, true)) {
+      legacy.end();
+      if (legacy.begin(legacyNs, false)) {
+        legacy.clear();
+        legacy.end();
+      }
+    }
+  }
+}
+
 bool claimLocalSchedule(const char* id, uint32_t utc) {
   if (!preferencesReady || !id || !id[0] || localPatientUid.isEmpty() || utc < 1700000000UL) return false;
   const uint64_t key = workflowDoseKey(localPatientUid.c_str(), id);
@@ -1072,11 +1104,14 @@ bool claimLocalSchedule(const char* id, uint32_t utc) {
   scheduleJournal.magic = 0x53444A34;
   strlcpy(scheduleJournal.deviceId, DEVICE_ID.c_str(), sizeof(scheduleJournal.deviceId));
   if (localPreferences.putBytes("doseJournal", &scheduleJournal, sizeof(scheduleJournal)) != sizeof(scheduleJournal)) {
-    scheduleJournal.entries[slot] = previous;
-    localScheduleJournalHealthy = false;
-    persistAutomaticPause(true);
-    showLocalNotice("Storage warning", "Auto dose paused", 2000);
-    return false; // No scheduled movement without a durable pre-action claim.
+    reclaimNvsCacheForSafetyWrite(false);
+    if (localPreferences.putBytes("doseJournal", &scheduleJournal, sizeof(scheduleJournal)) != sizeof(scheduleJournal)) {
+      scheduleJournal.entries[slot] = previous;
+      localScheduleJournalHealthy = false;
+      persistAutomaticPause(true);
+      showLocalNotice("Storage warning", "Auto dose paused", 2000);
+      return false; // No scheduled movement without a durable pre-action claim.
+    }
   }
   return true;
 }
@@ -1084,7 +1119,12 @@ bool claimLocalSchedule(const char* id, uint32_t utc) {
 bool persistAutomaticPause(bool paused) {
   // Enter a hold immediately. Clearing it is safe only after the durable write.
   if (paused) localAutomaticPaused = true;
-  if (!preferencesReady || localPreferences.putBool("autoHold", paused) != 1) return false;
+  if (!preferencesReady) preferencesReady = localPreferences.begin("smartdose33", false);
+  if (!preferencesReady) return false;
+  if (localPreferences.putBool("autoHold", paused) != 1) {
+    reclaimNvsCacheForSafetyWrite(false);
+    if (localPreferences.putBool("autoHold", paused) != 1) return false;
+  }
   localAutomaticPaused = paused;
   return true;
 }
@@ -1161,6 +1201,7 @@ void applyWorkflowScheduleCache() {
   const size_t header = offsetof(ScheduleCacheUpdate, rows);
   if (localPreferences.putBytes("schHeader", &incomingScheduleCache, header) != header ||
       localPreferences.putBool("schValid", true) != 1) return;
+  pruneUnusedScheduleCacheKeys(incomingScheduleCache.count);
   localScheduleCache = incomingScheduleCache;
   localScheduleCacheReady = true;
 }
@@ -1340,8 +1381,11 @@ void saveLocalState() {
     storedLocal.loaded[slot] = localLoaded[slot];
   }
   if (localPreferences.putBytes("state", &storedLocal, sizeof(storedLocal)) != sizeof(storedLocal)) {
-    Serial.println("[Local] Could not persist inventory; check NVS storage.");
-    showLocalNotice("Storage warning", "Check before off");
+    reclaimNvsCacheForSafetyWrite(false);
+    if (localPreferences.putBytes("state", &storedLocal, sizeof(storedLocal)) != sizeof(storedLocal)) {
+      Serial.println("[Local] Could not persist inventory; check NVS storage.");
+      showLocalNotice("Storage warning", "Check before off");
+    }
   }
 }
 
@@ -1349,8 +1393,11 @@ void saveLocalOutbox() {
   if (!preferencesReady) return;
   localOutbox.magic = LOCAL_STATE_MAGIC;
   if (localPreferences.putBytes("outbox", &localOutbox, sizeof(localOutbox)) != sizeof(localOutbox)) {
-    Serial.println("[Local] Cloud outbox persistence failed; local controls remain available.");
-    showLocalNotice("Sync storage full", "Local mode ready");
+    reclaimNvsCacheForSafetyWrite(true);
+    if (localPreferences.putBytes("outbox", &localOutbox, sizeof(localOutbox)) != sizeof(localOutbox)) {
+      Serial.println("[Local] Cloud outbox persistence failed; local controls remain available.");
+      showLocalNotice("Sync storage full", "Local mode ready");
+    }
   }
 }
 

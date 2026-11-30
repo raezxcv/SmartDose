@@ -538,12 +538,15 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                     final isPatientActor = alertPatientUid is String &&
                         _currentUid != null &&
                         _currentUid == alertPatientUid;
-                    final canConfirmTaken = isPatientActor &&
-                        sourceLogId != null &&
+                    final isPendingIntakeAlert = sourceLogId != null &&
                         (type == 'reminder' ||
                             (type == 'dispense' &&
                                 title == 'Medication dispensed')) &&
                         !resolvedLogIds.contains(sourceLogId);
+                    final canConfirmTaken =
+                        isPatientActor && isPendingIntakeAlert;
+                    final waitingForPatientConfirm =
+                        !isPatientActor && isPendingIntakeAlert;
                     final isConfirming = sourceLogId != null &&
                         _confirmingLogIds.contains(sourceLogId);
                     final confirmedHere = sourceLogId != null &&
@@ -757,6 +760,15 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
                                               fontWeight: FontWeight.w600),
                                         ),
                                       ),
+                                    ),
+                                  ] else if (waitingForPatientConfirm) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Waiting for patient to confirm in SmartDose',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: secondaryTextColor),
                                     ),
                                   ] else if (confirmedHere) ...[
                                     const SizedBox(height: 8),

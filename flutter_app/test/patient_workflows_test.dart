@@ -424,6 +424,8 @@ void main() {
         PatientAlertsTab(firestore: db, currentUserUid: () => 'caregiver-a')));
     await settle(tester);
     expect(find.text('Mark as Taken'), findsNothing);
+    expect(find.text('Waiting for patient to confirm in SmartDose'),
+        findsOneWidget);
 
     // Patient inbox shows the button and marks dispensingLogs/dose-1 taken.
     await tester.pumpWidget(
