@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -15,6 +16,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val ALERT_CHANNEL_ID = "smartdose_alerts"
         private const val METHOD_CHANNEL = "com.smartdose/notifications"
+        private const val ACCENT_COLOR = 0xFF00A36C.toInt()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,8 +74,12 @@ class MainActivity : FlutterActivity() {
                 .setDefaults(Notification.DEFAULT_ALL)
         }
 
+        val largeIcon = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+
         val notification = builder
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_stat_smartdose)
+            .setColor(ACCENT_COLOR)
+            .setLargeIcon(largeIcon)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)

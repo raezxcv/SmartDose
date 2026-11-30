@@ -9,6 +9,7 @@ import {
   notifyDispense,
   notifyStockChange,
   processDoseReminders,
+  processMedicationSchedules,
   syncDoseReminderOnUpdate,
 } from "./notifications";
 import {claimDispenser} from "./provisioning";
@@ -22,12 +23,25 @@ export const dispenseNotifications = onDocumentCreated({document: "dispensingLog
 
 export const dispenseReminderSync = onDocumentUpdated({document: "dispensingLogs/{logId}",
   region: "us-central1", retry: true, maxInstances: 2}, async (event) => {
-  if (event.data) await syncDoseReminderOnUpdate(getFirestore(), event.params.logId, event.data.after.data());
+  if (event.data) {
+    await syncDoseReminderOnUpdate(
+      getFirestore(),
+      event.params.logId,
+      event.data.after.data(),
+      getMessaging(),
+      event.data.before.data(),
+    );
+  }
 });
 
 export const doseReminderScheduler = onSchedule({schedule: "every 1 minutes",
   region: "us-central1", maxInstances: 1}, async () => {
-  await processDoseReminders(getFirestore(), getMessaging());
+  const db = getFirestore();
+  const messaging = getMessaging();
+  await Promise.all([
+    processDoseReminders(db, messaging),
+    processMedicationSchedules(db, messaging),
+  ]);
 });
 
 export const compartmentStockAlerts = onDocumentWritten({document: "compartments/{compartmentId}",

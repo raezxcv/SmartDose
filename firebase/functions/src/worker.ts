@@ -6,6 +6,7 @@ import {
   notifyDispense,
   notifyStockChange,
   processDoseReminders,
+  processMedicationSchedules,
   syncDoseReminderOnUpdate,
 } from "./notifications";
 
@@ -74,10 +75,21 @@ export async function startNotificationWorker(options: WorkerOptions): Promise<N
         if (change.type === "added") {
           track("dispense", notifyDispense(db, messaging, change.doc.id, change.doc.data()));
         } else if (change.type === "modified") {
-          track("dispenseUpdate", syncDoseReminderOnUpdate(db, change.doc.id, change.doc.data()));
+          track("dispenseUpdate", syncDoseReminderOnUpdate(db, change.doc.id, change.doc.data(), messaging));
         }
       }
     }, (err) => onError("dispensingLogsSnapshot", err));
+
+  // Catch patient "taken" confirmations even on doses dispensed before worker boot.
+  const unsubConfirmations = db.collection("dispensingLogs")
+    .where("patientConfirmedAt", ">=", bootCutoff)
+    .onSnapshot((snapshot) => {
+      for (const change of snapshot.docChanges()) {
+        if (change.type === "added" || change.type === "modified") {
+          track("dispenseConfirm", syncDoseReminderOnUpdate(db, change.doc.id, change.doc.data(), messaging));
+        }
+      }
+    }, (err) => onError("dispenseConfirmSnapshot", err));
 
   const unsubEmergency = db.collection("emergencyRequests")
     .onSnapshot((snapshot) => {
@@ -123,9 +135,12 @@ export async function startNotificationWorker(options: WorkerOptions): Promise<N
     if (reminderInFlight) return 0;
     reminderInFlight = true;
     try {
-      const count = await processDoseReminders(db, messaging);
+      const [reminderCount, scheduleCount] = await Promise.all([
+        processDoseReminders(db, messaging),
+        processMedicationSchedules(db, messaging),
+      ]);
       lastReminderCheckAt = new Date().toISOString();
-      return count;
+      return reminderCount + scheduleCount;
     } catch (err) {
       onError("reminders", err);
       return 0;
@@ -172,6 +187,7 @@ export async function startNotificationWorker(options: WorkerOptions): Promise<N
     close: async () => {
       clearInterval(timer);
       unsubDispense();
+      unsubConfirmations();
       unsubEmergency();
       unsubCompartments();
       await Promise.allSettled([...pendingTasks]);

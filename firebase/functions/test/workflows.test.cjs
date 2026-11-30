@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {initializeApp, deleteApp} = require('firebase-admin/app');
 const {getFirestore, Timestamp} = require('firebase-admin/firestore');
 const {claimDispenser, pairingDigest} = require('../lib/provisioning');
-const {notifyDispense, notifyStockChange, processDoseReminders, syncDoseReminderOnUpdate} = require('../lib/notifications');
+const {notifyDispense, notifyStockChange, processDoseReminders, processMedicationSchedules, syncDoseReminderOnUpdate} = require('../lib/notifications');
 const {startNotificationWorker} = require('../lib/worker');
 assert.match(process.env.FIRESTORE_EMULATOR_HOST || '', /^127\.0\.0\.1:\d+$/);
 const project = 'demo-smartdose-workflows';
@@ -194,6 +194,90 @@ test('3-minute reminder push notifications repeat until dose is confirmed taken'
   assert.equal((await db.doc('doseReminders/dose-1').get()).get('active'), false);
   assert.equal(await processDoseReminders(db, messaging, t0 + 9 * 60 * 1000), 0);
 });
+test('taken confirmation sends push + caregiver SMS and never duplicates on retry', async () => {
+  await notificationFixture();
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
+  const t0 = 1_750_000_000_000;
+  const dispensed = {...event('dispensed'), compCode: 'C2', slot: 2, timestamp: Timestamp.fromMillis(t0)};
+  await db.doc('dispensingLogs/dose-taken-1').set(dispensed);
+  await notifyDispense(db, messaging, 'dose-taken-1', dispensed, t0);
+  sent = [];
+
+  const taken = {...dispensed, status: 'taken', patientConfirmedBy: patientUid};
+  await db.doc('dispensingLogs/dose-taken-1').update({status: 'taken', patientConfirmedBy: patientUid});
+  await syncDoseReminderOnUpdate(db, 'dose-taken-1', taken, messaging, dispensed);
+  await syncDoseReminderOnUpdate(db, 'dose-taken-1', taken, messaging, dispensed);
+
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].notification.title, 'Dose taken (C2)');
+  assert.equal(sent[0].data.type, 'taken');
+  assert.doesNotMatch(JSON.stringify(sent[0].notification), /Private|medication/i);
+  assert.equal((await db.doc(`notifications/${caregiverUid}/items/taken_dose-taken-1`).get()).get('title'), 'Medication taken');
+  const sms = (await db.collection('sms_queue').get()).docs;
+  assert.equal(sms.length, 1);
+  assert.match(sms[0].get('message'), /Patient confirmed taking the medication from C2/);
+});
+test('unconfirmed dispensed dose escalates to missed push + SMS at 30 minutes', async () => {
+  await notificationFixture();
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
+  const t0 = 1_750_000_000_000;
+  const dispensed = {...event('dispensed'), compCode: 'C3', slot: 3, timestamp: Timestamp.fromMillis(t0)};
+  await db.doc('dispensingLogs/dose-miss-1').set(dispensed);
+  await notifyDispense(db, messaging, 'dose-miss-1', dispensed, t0);
+  sent = [];
+
+  for (let min = 3; min <= 27; min += 3) {
+    await processDoseReminders(db, messaging, t0 + min * 60 * 1000);
+  }
+  assert.equal(sent.length, 18);
+  assert.equal((await db.collection('sms_queue').get()).size, 0);
+
+  await processDoseReminders(db, messaging, t0 + 30 * 60 * 1000);
+  assert.equal(sent.length, 20);
+  assert.equal(sent[18].notification.title, 'Missed dose (C3)');
+  assert.equal(sent[18].data.type, 'missed');
+  assert.equal((await db.doc('doseReminders/dose-miss-1').get()).get('active'), false);
+  assert.equal((await db.doc('doseReminders/dose-miss-1').get()).get('missedNotified'), true);
+  const sms = (await db.collection('sms_queue').get()).docs;
+  assert.equal(sms.length, 1);
+  assert.match(sms[0].get('message'), /NOT confirmed taken within 30 minutes/);
+  assert.equal(await processDoseReminders(db, messaging, t0 + 33 * 60 * 1000), 0);
+});
+test('scheduled dose fires notification + SMS at 8:00 AM and missed alert at 8:30 AM when unlogged', async () => {
+  await notificationFixture();
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
+  // 2026-11-30 08:00:00 UTC+8 == 2026-11-30 00:00:00 UTC
+  const due8amMs = Date.UTC(2026, 10, 30, 0, 0, 0);
+  await db.doc('schedules/sched-8am').set({
+    patientUid, deviceId, compCode: 'C4', medicationName: 'Private Med', dosage: '1 tablet',
+    frequency: 'Daily', isActive: true, scheduledTime: Timestamp.fromMillis(due8amMs),
+  });
+  await db.doc('schedules/sched-logged').set({
+    patientUid, deviceId, compCode: 'C5', medicationName: 'Logged Med', dosage: '1 tablet',
+    frequency: 'Daily', isActive: true, scheduledTime: Timestamp.fromMillis(due8amMs),
+  });
+  await db.doc('dispensingLogs/already-dispensed').set({
+    ...event('dispensed'), scheduleId: 'sched-logged', medicationName: 'Logged Med',
+    timestamp: Timestamp.fromMillis(due8amMs + 10_000),
+  });
+
+  await processMedicationSchedules(db, messaging, due8amMs + 30_000);
+  await processMedicationSchedules(db, messaging, due8amMs + 90_000);
+  assert.equal(sent.length, 4);
+  assert.equal(sent[0].notification.title, 'Scheduled dose (C4)');
+  assert.match(sent[0].notification.body, /8:00 AM/);
+  assert.equal((await db.collection('sms_queue').get()).size, 2);
+
+  await processMedicationSchedules(db, messaging, due8amMs + 31 * 60_000);
+  await processMedicationSchedules(db, messaging, due8amMs + 35 * 60_000);
+  // Only sched-8am (unlogged) triggers missed; sched-logged has a dispensingLog.
+  assert.equal(sent.length, 6);
+  assert.equal(sent[4].notification.title, 'Missed dose (C4)');
+  assert.equal(sent[4].data.type, 'missed');
+  assert.equal((await db.collection('sms_queue').get()).size, 3);
+  const missedSms = (await db.collection('sms_queue').get()).docs.map((d) => d.get('message')).find((m) => /MISSED/.test(m));
+  assert.match(missedSms, /8:00 AM.*C4.*MISSED/);
+});
 test('low-stock alerts (SMS + push) fire at 15, 10, and 5 remaining and reset on refill', async () => {
   await notificationFixture();
   await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
@@ -258,12 +342,20 @@ test('standalone notification worker handles health check, dispense, stock drop,
     assert.equal((await db.collection('sms_queue').get()).size, 1);
     assert.equal((await db.doc('doseReminders/worker-dose-1').get()).get('active'), true);
 
-    await db.doc('dispensingLogs/worker-dose-1').update({status: 'taken'});
+    await db.doc('dispensingLogs/worker-dose-1').update({
+      status: 'taken',
+      patientConfirmedBy: patientUid,
+      patientConfirmedAt: Timestamp.now(),
+    });
     const stopDeadline = Date.now() + 5000;
-    while (Date.now() < stopDeadline && (await db.doc('doseReminders/worker-dose-1').get()).get('active') !== false) {
+    while (Date.now() < stopDeadline &&
+        ((await db.doc('doseReminders/worker-dose-1').get()).get('active') !== false ||
+         sent.length < 8 || (await db.collection('sms_queue').get()).size < 2)) {
       await new Promise((r) => setTimeout(r, 50));
     }
     assert.equal((await db.doc('doseReminders/worker-dose-1').get()).get('active'), false);
+    assert.equal(sent.length, 8);
+    assert.equal((await db.collection('sms_queue').get()).size, 2);
   } finally {
     await worker.close();
   }

@@ -32,6 +32,10 @@ String foregroundAlertMessage(
       return 'Person detected near dispenser — tap View alerts to review.';
     case 'dispense':
       return 'Medication dispense update — tap View alerts to review.';
+    case 'taken':
+      return 'Medication taken confirmed — tap View alerts to review.';
+    case 'missed':
+      return 'Missed dose alert — tap View alerts to review.';
     default:
       return 'A SmartDose update is available.';
   }

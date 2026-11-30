@@ -232,6 +232,8 @@ void main() {
     expect(foregroundAlertMessage('emergency'), contains('Emergency alert'));
     expect(foregroundAlertMessage('person_detected'), contains('Person detected'));
     expect(foregroundAlertMessage('dispense'), contains('dispense update'));
+    expect(foregroundAlertMessage('taken'), contains('taken confirmed'));
+    expect(foregroundAlertMessage('missed'), contains('Missed dose'));
     expect(foregroundAlertMessage(null), 'A SmartDose update is available.');
   });
 }

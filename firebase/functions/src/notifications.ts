@@ -5,6 +5,10 @@ import {Messaging} from "firebase-admin/messaging";
 export const ANDROID_ALERT_CHANNEL_ID = "smartdose_alerts";
 export const REMINDER_INTERVAL_MS = 3 * 60 * 1000;
 export const REMINDER_WINDOW_MS = 30 * 60 * 1000;
+export const SCHEDULE_DUE_WINDOW_MS = 5 * 60 * 1000;
+export const SCHEDULE_MISSED_AFTER_MS = 30 * 60 * 1000;
+export const SCHEDULE_MISSED_WINDOW_MS = 60 * 60 * 1000;
+export const LOCAL_TIME_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Manila (UTC+8)
 export const DEFAULT_COMPARTMENT_CAPACITY = 20;
 export const LOW_STOCK_THRESHOLDS = [15, 10, 5] as const;
 
@@ -13,10 +17,14 @@ export function dispenseAlert(status: unknown): {title: string; body: string} | 
   case "dispensed":
     return {title: "Medication dispensed", body: "The dispenser recorded a pill release. This does not confirm medication was taken."};
   case "taken":
-    return {title: "Medication event recorded", body: "Open the dose history to review this medication event."};
+    return {title: "Medication taken", body: "The patient confirmed taking the medication."};
+  case "late":
+    return {title: "Medication taken (late)", body: "The patient confirmed taking the medication after the reminder window."};
   case "partial":
     return {title: "Partial dispense", body: "Only part of the requested dose was confirmed. Inspect the dispenser before another attempt."};
-  case "missed": case "failed": case "unconfirmed": case "dispense_blocked":
+  case "missed":
+    return {title: "Missed dose", body: "A scheduled dose was missed and could not be released. Inspect the tray and check the patient."};
+  case "failed": case "unconfirmed": case "dispense_blocked":
     return {title: "Dispense needs attention", body: "The dose release was not confirmed. Inspect the tray and dispenser."};
   default:
     return null;
@@ -140,6 +148,44 @@ function eventTimestampMillis(event: Record<string, unknown>, fallbackMs: number
   return fallbackMs;
 }
 
+function formatSlotLabel(data: Record<string, unknown>): string {
+  const compCode = typeof data.compCode === "string" ? data.compCode.trim() : "";
+  if (/^C([1-9]|10)$/.test(compCode)) return compCode;
+  const slot = data.slot;
+  if (typeof slot === "number" && Number.isInteger(slot) && slot >= 1 && slot <= 10) return `C${slot}`;
+  const comp = typeof data.compartment === "string" ? data.compartment.trim() : "";
+  const match = comp.match(/([1-9]|10)$/);
+  return match ? `C${match[1]}` : "";
+}
+
+function formatLocalTime(ms: number): string {
+  const local = new Date(ms + LOCAL_TIME_OFFSET_MS);
+  const hour24 = local.getUTCHours();
+  const minute = String(local.getUTCMinutes()).padStart(2, "0");
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 || 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+function localDateParts(ms: number): {year: number; month: number; day: number; weekday: number;
+  hour: number; minute: number; dateKey: string} {
+  const d = new Date(ms + LOCAL_TIME_OFFSET_MS);
+  const year = d.getUTCFullYear();
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  return {
+    year, month, day,
+    weekday: d.getUTCDay(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    dateKey: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+  };
+}
+
+function localDayStartMillis(year: number, month: number, day: number): number {
+  return Date.UTC(year, month - 1, day, 0, 0, 0, 0) - LOCAL_TIME_OFFSET_MS;
+}
+
 export async function notifyDispense(db: Firestore, messaging: Pick<Messaging, "sendEachForMulticast">,
   id: string, event: Record<string, unknown>, nowMs = Date.now()): Promise<number> {
   const kind = event.notificationType === "sos" ? "emergency" : "dispense";
@@ -150,14 +196,18 @@ export async function notifyDispense(db: Firestore, messaging: Pick<Messaging, "
       !/^[A-Za-z0-9_.-]{1,128}$/.test(id)) return 0;
   const caregiverUids = await verifyDevicePatientBinding(db, patientUid, deviceId);
   if (!caregiverUids) return 0;
+  const slotLabel = formatSlotLabel(event);
   if (kind === "dispense" && ["partial", "missed", "failed", "unconfirmed", "dispense_blocked"].includes(String(event.status)) &&
       event.offlineSmsHandled !== true) {
+    const smsText = event.status === "missed" ?
+      `SMARTDOSE ${deviceId}: Scheduled dose was MISSED${slotLabel ? ` at ${slotLabel}` : ""}. Inspect the dispenser and check on the patient.` :
+      `SMARTDOSE ${deviceId}: Dose release was not fully confirmed. Inspect the tray and dispenser before another attempt.`;
     await queueCaregiverSms(db, {
       patientUid, deviceId, caregiverUids,
       smsDocPrefix: `dispense_${id}`,
       sourceEventId: id,
-      triggeredBy: "dispense_attention",
-      message: `SMARTDOSE ${deviceId}: Dose release was not fully confirmed. Inspect the tray and dispenser before another attempt.`,
+      triggeredBy: event.status === "missed" ? "dose_missed" : "dispense_attention",
+      message: smsText,
     });
   }
   if (kind === "dispense" && event.status === "dispensed" && event.eventTimeKnown !== false) {
@@ -169,6 +219,7 @@ export async function notifyDispense(db: Firestore, messaging: Pick<Messaging, "
         logId: id,
         patientUid,
         deviceId,
+        slotLabel,
         active: true,
         reminderCount: 0,
         dispensedAt: Timestamp.fromMillis(baseMs),
@@ -187,13 +238,62 @@ export async function notifyDispense(db: Firestore, messaging: Pick<Messaging, "
 }
 
 export async function syncDoseReminderOnUpdate(db: Firestore, logId: string,
-  after: Record<string, unknown> | undefined): Promise<void> {
-  if (!after || after.status === "dispensed" || !/^[A-Za-z0-9_.-]{1,128}$/.test(logId)) return;
+  after: Record<string, unknown> | undefined,
+  messaging?: Pick<Messaging, "sendEachForMulticast">,
+  before?: Record<string, unknown>): Promise<number> {
+  if (!after || after.status === "dispensed" || !/^[A-Za-z0-9_.-]{1,128}$/.test(logId)) return 0;
   const reminderRef = db.doc(`doseReminders/${logId}`);
-  await db.runTransaction(async (tx) => {
+  const hadActiveReminder = await db.runTransaction(async (tx) => {
     const snap = await tx.get(reminderRef);
-    if (!snap.exists || snap.get("active") !== true) return;
-    tx.update(reminderRef, {active: false, updatedAt: FieldValue.serverTimestamp()});
+    if (!snap.exists) return false;
+    const wasActive = snap.get("active") === true;
+    if (wasActive) {
+      tx.update(reminderRef, {active: false, updatedAt: FieldValue.serverTimestamp()});
+    }
+    return true;
+  });
+
+  const status = after.status;
+  const confirmedIntake = status === "taken" || status === "late";
+  const transitionedFromDispensed = before ? before.status === "dispensed" :
+    (hadActiveReminder || Boolean(after.patientConfirmedBy));
+  if (!messaging || !confirmedIntake || !transitionedFromDispensed) return 0;
+
+  const patientUid = after.patientUid;
+  const deviceId = after.deviceId;
+  if (typeof patientUid !== "string" || typeof deviceId !== "string") return 0;
+  const caregiverUids = await verifyDevicePatientBinding(db, patientUid, deviceId);
+  if (!caregiverUids) return 0;
+
+  const slotLabel = formatSlotLabel(after);
+  const lateSuffix = status === "late" ? " (late)" : "";
+  await queueCaregiverSms(db, {
+    patientUid,
+    deviceId,
+    caregiverUids,
+    smsDocPrefix: `taken_${logId}`,
+    sourceEventId: logId,
+    triggeredBy: "dose_taken",
+    message: `SMARTDOSE ${deviceId}: Patient confirmed taking the medication${slotLabel ? ` from ${slotLabel}` : ""}${lateSuffix}.`,
+  });
+
+  const recipients = [...new Set([patientUid, ...caregiverUids])];
+  return deliverAlertToRecipients(db, messaging, {
+    kind: "taken",
+    id: logId,
+    patientUid,
+    deviceId,
+    recipients,
+    inAppAlert: {
+      title: status === "late" ? "Medication taken (late)" : "Medication taken",
+      body: `The patient confirmed taking the medication${slotLabel ? ` (${slotLabel})` : ""}.`,
+      extra: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
+    },
+    pushNotification: {
+      title: slotLabel ? `Dose taken (${slotLabel})` : "Dose taken",
+      body: "Patient confirmed taking the scheduled dose. Open SmartDose Alerts to review.",
+    },
+    dataExtras: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
   });
 }
 
@@ -222,7 +322,7 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
       await reminderDoc.ref.update({active: false, updatedAt: FieldValue.serverTimestamp()});
       continue;
     }
-    const claimed = await db.runTransaction(async (tx) => {
+    const action = await db.runTransaction(async (tx) => {
       const snap = await tx.get(reminderDoc.ref);
       if (!snap.exists || snap.get("active") !== true) return null;
       const nextDue = snap.get("nextReminderAt");
@@ -232,42 +332,240 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
         return null;
       }
       const dueMs = nextDue.toMillis();
+      const expiresMs = expiresAt.toMillis();
       if (dueMs > nowMs) return null;
-      if (dueMs > expiresAt.toMillis()) {
-        tx.update(reminderDoc.ref, {active: false, updatedAt: FieldValue.serverTimestamp()});
-        return null;
+      if (dueMs >= expiresMs) {
+        tx.update(reminderDoc.ref, {
+          active: false,
+          missedNotified: true,
+          missedAt: Timestamp.fromMillis(nowMs),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        return {type: "missed" as const};
       }
       const nextCount = Number(snap.get("reminderCount") || 0) + 1;
       const nextReminderMs = dueMs + REMINDER_INTERVAL_MS;
-      const stillActive = nextReminderMs <= expiresAt.toMillis();
       tx.update(reminderDoc.ref, {
         reminderCount: nextCount,
         lastReminderAt: Timestamp.fromMillis(nowMs),
         nextReminderAt: Timestamp.fromMillis(nextReminderMs),
-        active: stillActive,
+        active: true,
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return nextCount;
+      return {type: "reminder" as const, count: nextCount};
     });
-    if (!claimed) continue;
+    if (!action) continue;
+    const logData = logSnap.data() || {};
+    const slotLabel = formatSlotLabel(logData) || (typeof data.slotLabel === "string" ? data.slotLabel : "");
     const recipients = [...new Set([patientUid, ...caregiverUids])];
+    if (action.type === "missed") {
+      await queueCaregiverSms(db, {
+        patientUid,
+        deviceId,
+        caregiverUids,
+        smsDocPrefix: `missed_unconfirmed_${logId}`,
+        sourceEventId: logId,
+        triggeredBy: "dose_missed_unconfirmed",
+        message: `SMARTDOSE ${deviceId}: Medication dispensed${slotLabel ? ` at ${slotLabel}` : ""} was NOT confirmed taken within 30 minutes. Please check on the patient.`,
+      });
+      totalDelivered += await deliverAlertToRecipients(db, messaging, {
+        kind: "missed",
+        id: logId,
+        patientUid,
+        deviceId,
+        recipients,
+        inAppAlert: {
+          title: slotLabel ? `Missed dose (${slotLabel})` : "Missed dose",
+          body: "The dispensed dose was not confirmed taken within 30 minutes. Please check on the patient.",
+          extra: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
+        },
+        pushNotification: {
+          title: slotLabel ? `Missed dose (${slotLabel})` : "Missed dose",
+          body: "A dispensed dose was not confirmed within 30 minutes. Open SmartDose Alerts to review.",
+        },
+        dataExtras: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
+      });
+      continue;
+    }
     totalDelivered += await deliverAlertToRecipients(db, messaging, {
       kind: "reminder",
-      id: `${logId}_r${claimed}`,
+      id: `${logId}_r${action.count}`,
       patientUid,
       deviceId,
       recipients,
       inAppAlert: {
         title: "Medication reminder",
         body: "Your dispensed dose has not been confirmed as taken yet. Please take your medication and confirm in SmartDose.",
-        extra: {sourceLogId: logId, reminderNumber: claimed},
+        extra: {sourceLogId: logId, reminderNumber: action.count},
       },
       pushNotification: {
         title: "SmartDose reminder",
         body: "Open SmartDose Alerts to review a reminder.",
       },
-      dataExtras: {sourceLogId: logId, reminderNumber: String(claimed)},
+      dataExtras: {sourceLogId: logId, reminderNumber: String(action.count)},
     });
+  }
+  return totalDelivered;
+}
+
+export async function processMedicationSchedules(db: Firestore, messaging: Pick<Messaging, "sendEachForMulticast">,
+  nowMs = Date.now()): Promise<number> {
+  const activeSchedules = await db.collection("schedules")
+    .where("isActive", "==", true)
+    .limit(100)
+    .get();
+  const today = localDateParts(nowMs);
+  const todayStartMs = localDayStartMillis(today.year, today.month, today.day);
+  let totalDelivered = 0;
+
+  for (const schedDoc of activeSchedules.docs) {
+    const data = schedDoc.data();
+    const patientUid = data.patientUid;
+    const deviceId = data.deviceId;
+    const scheduledTs = data.scheduledTime;
+    if (typeof patientUid !== "string" || typeof deviceId !== "string" ||
+        !(scheduledTs instanceof Timestamp) || !/^[A-Za-z0-9_.-]{1,128}$/.test(schedDoc.id)) {
+      continue;
+    }
+    const start = localDateParts(scheduledTs.toMillis());
+    const startDayMs = localDayStartMillis(start.year, start.month, start.day);
+    if (todayStartMs < startDayMs) continue;
+
+    const frequency = typeof data.frequency === "string" ? data.frequency.trim().toLowerCase() : "";
+    const isDueToday = frequency === "daily" ? true :
+      frequency === "weekly" ? today.weekday === start.weekday :
+        frequency === "once" ? todayStartMs === startDayMs : false;
+    if (!isDueToday) continue;
+
+    const dueTodayMs = todayStartMs + (start.hour * 60 + start.minute) * 60_000;
+    const ageMs = nowMs - dueTodayMs;
+    if (ageMs < 0) continue;
+
+    const inDueWindow = ageMs < SCHEDULE_DUE_WINDOW_MS;
+    const inMissedWindow = ageMs >= SCHEDULE_MISSED_AFTER_MS && ageMs < SCHEDULE_MISSED_WINDOW_MS;
+    if (!inDueWindow && !inMissedWindow) continue;
+
+    const caregiverUids = await verifyDevicePatientBinding(db, patientUid, deviceId);
+    if (!caregiverUids) continue;
+
+    const stateId = `${schedDoc.id}_${today.dateKey}`;
+    const stateRef = db.doc(`scheduleAlertStates/${stateId}`);
+    const slotLabel = formatSlotLabel(data);
+    const medName = typeof data.medicationName === "string" && data.medicationName.trim() ?
+      data.medicationName.trim() : "Medication";
+    const dosage = typeof data.dosage === "string" ? data.dosage.trim() : "";
+    const timeLabel = formatLocalTime(dueTodayMs);
+    const recipients = [...new Set([patientUid, ...caregiverUids])];
+
+    if (inDueWindow) {
+      const claimedDue = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(stateRef);
+        if (snap.exists && snap.get("dueNotified") === true) return false;
+        tx.set(stateRef, {
+          scheduleId: schedDoc.id,
+          patientUid,
+          deviceId,
+          dateKey: today.dateKey,
+          dueNotified: true,
+          dueNotifiedAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        return true;
+      });
+      if (!claimedDue) continue;
+
+      await queueCaregiverSms(db, {
+        patientUid,
+        deviceId,
+        caregiverUids,
+        smsDocPrefix: `sched_due_${stateId}`,
+        sourceEventId: stateId,
+        triggeredBy: "schedule_due",
+        message: `SMARTDOSE ${deviceId}: Medication schedule due now (${timeLabel})${slotLabel ? ` at ${slotLabel}` : ""}.`,
+      });
+      totalDelivered += await deliverAlertToRecipients(db, messaging, {
+        kind: "reminder",
+        id: `sched_${stateId}`,
+        patientUid,
+        deviceId,
+        recipients,
+        inAppAlert: {
+          title: `Medication time (${timeLabel})`,
+          body: `It is time for ${medName}${dosage ? ` (${dosage})` : ""}${slotLabel ? ` in ${slotLabel}` : ""}.`,
+          extra: {scheduleId: schedDoc.id, ...(slotLabel ? {compCode: slotLabel} : {})},
+        },
+        pushNotification: {
+          title: slotLabel ? `Scheduled dose (${slotLabel})` : "Scheduled dose due",
+          body: `It is ${timeLabel}. Open SmartDose Alerts to review.`,
+        },
+        dataExtras: {scheduleId: schedDoc.id, ...(slotLabel ? {compCode: slotLabel} : {})},
+      });
+      continue;
+    }
+
+    if (inMissedWindow) {
+      const existingState = await stateRef.get();
+      if (existingState.exists && existingState.get("missedNotified") === true) continue;
+
+      const windowStart = Timestamp.fromMillis(dueTodayMs - 60 * 60_000);
+      const windowEnd = Timestamp.fromMillis(dueTodayMs + 60 * 60_000);
+      const logs = await db.collection("dispensingLogs")
+        .where("patientUid", "==", patientUid)
+        .where("deviceId", "==", deviceId)
+        .where("timestamp", ">=", windowStart)
+        .where("timestamp", "<=", windowEnd)
+        .get();
+      const targetMedLower = medName.toLowerCase();
+      const hasMatchingLog = logs.docs.some((doc) => {
+        const log = doc.data();
+        if (log.eventTimeKnown === false) return false;
+        const sameSchedule = log.scheduleId === schedDoc.id;
+        const logMedLower = typeof log.medicationName === "string" ? log.medicationName.trim().toLowerCase() : "";
+        return sameSchedule || (targetMedLower.length > 0 && logMedLower === targetMedLower);
+      });
+      if (hasMatchingLog) continue;
+
+      const claimedMissed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(stateRef);
+        if (snap.exists && snap.get("missedNotified") === true) return false;
+        tx.set(stateRef, {
+          scheduleId: schedDoc.id,
+          patientUid,
+          deviceId,
+          dateKey: today.dateKey,
+          missedNotified: true,
+          missedNotifiedAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        return true;
+      });
+      if (!claimedMissed) continue;
+
+      await queueCaregiverSms(db, {
+        patientUid,
+        deviceId,
+        caregiverUids,
+        smsDocPrefix: `sched_missed_${stateId}`,
+        sourceEventId: stateId,
+        triggeredBy: "schedule_missed",
+        message: `SMARTDOSE ${deviceId}: Scheduled dose (${timeLabel})${slotLabel ? ` at ${slotLabel}` : ""} was MISSED with no dispense recorded. Check the dispenser and patient.`,
+      });
+      totalDelivered += await deliverAlertToRecipients(db, messaging, {
+        kind: "missed",
+        id: `sched_${stateId}`,
+        patientUid,
+        deviceId,
+        recipients,
+        inAppAlert: {
+          title: slotLabel ? `Missed scheduled dose (${slotLabel})` : "Missed scheduled dose",
+          body: `${medName} scheduled for ${timeLabel} was not dispensed or confirmed within 30 minutes.`,
+          extra: {scheduleId: schedDoc.id, ...(slotLabel ? {compCode: slotLabel} : {})},
+        },
+        pushNotification: {
+          title: slotLabel ? `Missed dose (${slotLabel})` : "Missed scheduled dose",
+          body: `The ${timeLabel} scheduled dose was missed. Open SmartDose Alerts to review.`,
+        },
+        dataExtras: {scheduleId: schedDoc.id, ...(slotLabel ? {compCode: slotLabel} : {})},
+      });
+    }
   }
   return totalDelivered;
 }
