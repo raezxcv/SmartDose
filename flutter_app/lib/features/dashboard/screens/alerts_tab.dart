@@ -296,8 +296,12 @@ class _PatientAlertsTabState extends State<PatientAlertsTab> {
     }
     setState(() {});
     try {
-      await MedicationConfirmationService(_db, timeout: widget.loadTimeout)
-          .confirmTaken(logId: logId, patientUid: patientUid, actorUid: actor);
+      await MedicationConfirmationService(
+        _db,
+        timeout: widget.loadTimeout,
+        serverConfirm:
+            widget.firestore == null ? confirmDoseTakenViaServer : null,
+      ).confirmTaken(logId: logId, patientUid: patientUid, actorUid: actor);
       if (mounted) {
         setState(() => _confirmedLogIds.add(logId));
       }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -117,6 +118,49 @@ void main() {
             logId: 'release', patientUid: 'patient-b', actorUid: 'patient-b'),
         throwsStateError);
     expect(db.writes, isEmpty);
+    db.dispose();
+  });
+
+  test(
+      'patient confirmation falls back to worker server on Firestore failure without bypassing StateError guards',
+      () async {
+    final db = MemoryFirestore({
+      'dispensingLogs/release': {
+        'patientUid': 'patient-a',
+        'status': 'dispensed',
+      },
+      'dispensingLogs/partial': {
+        'patientUid': 'patient-a',
+        'status': 'partial',
+      },
+    })
+      ..writeError = FirebaseException(
+          plugin: 'cloud_firestore', code: 'permission-denied');
+
+    var serverCalls = 0;
+    final service = MedicationConfirmationService(
+      db,
+      serverConfirm: ({
+        required String logId,
+        required String patientUid,
+        required String actorUid,
+      }) async {
+        serverCalls++;
+        expect(logId, 'release');
+        expect(patientUid, 'patient-a');
+        expect(actorUid, 'patient-a');
+      },
+    );
+
+    await service.confirmTaken(
+        logId: 'release', patientUid: 'patient-a', actorUid: 'patient-a');
+    expect(serverCalls, 1);
+
+    await expectLater(
+        service.confirmTaken(
+            logId: 'partial', patientUid: 'patient-a', actorUid: 'patient-a'),
+        throwsStateError);
+    expect(serverCalls, 1);
     db.dispose();
   });
 

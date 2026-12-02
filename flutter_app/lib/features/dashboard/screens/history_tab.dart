@@ -71,8 +71,11 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
           _actorUid != actor) {
         return;
       }
-      await MedicationConfirmationService(_db)
-          .confirmTaken(logId: id, patientUid: patient, actorUid: actor!);
+      await MedicationConfirmationService(
+        _db,
+        serverConfirm:
+            widget.firestore == null ? confirmDoseTakenViaServer : null,
+      ).confirmTaken(logId: id, patientUid: patient, actorUid: actor!);
       if (!mounted || _uid != patient || _actorUid != actor) return;
       if (sheet.mounted) Navigator.pop(sheet);
       ScaffoldMessenger.of(context).showSnackBar(
