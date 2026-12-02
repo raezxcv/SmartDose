@@ -237,64 +237,134 @@ export async function notifyDispense(db: Firestore, messaging: Pick<Messaging, "
   });
 }
 
-export async function syncDoseReminderOnUpdate(db: Firestore, logId: string,
+const syncChains = new Map<string, Promise<unknown>>();
+
+function serializeSync<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const previous = syncChains.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(fn);
+  const tracked = next.finally(() => {
+    if (syncChains.get(key) === tracked) syncChains.delete(key);
+  });
+  syncChains.set(key, tracked);
+  return next;
+}
+
+export function syncDoseReminderOnUpdate(db: Firestore, logId: string,
   after: Record<string, unknown> | undefined,
   messaging?: Pick<Messaging, "sendEachForMulticast">,
   before?: Record<string, unknown>): Promise<number> {
-  if (!after || after.status === "dispensed" || !/^[A-Za-z0-9_.-]{1,128}$/.test(logId)) return 0;
+  if (!after || after.status === "dispensed" || !/^[A-Za-z0-9_.-]{1,128}$/.test(logId)) {
+    return Promise.resolve(0);
+  }
+  return serializeSync(logId, async () => {
+    const reminderRef = db.doc(`doseReminders/${logId}`);
+    const hadActiveReminder = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(reminderRef);
+      if (!snap.exists) return false;
+      const wasActive = snap.get("active") === true;
+      if (wasActive) {
+        tx.update(reminderRef, {active: false, updatedAt: FieldValue.serverTimestamp()});
+      }
+      return true;
+    });
+
+    const status = after.status;
+    const confirmedIntake = status === "taken" || status === "late";
+    const transitionedFromDispensed = before ? before.status === "dispensed" :
+      (hadActiveReminder || Boolean(after.patientConfirmedBy));
+    if (!messaging || !confirmedIntake || !transitionedFromDispensed) return 0;
+
+    const patientUid = after.patientUid;
+    const deviceId = after.deviceId;
+    if (typeof patientUid !== "string" || typeof deviceId !== "string") return 0;
+    const caregiverUids = await verifyDevicePatientBinding(db, patientUid, deviceId);
+    if (!caregiverUids) return 0;
+
+    const slotLabel = formatSlotLabel(after);
+    const lateSuffix = status === "late" ? " (late)" : "";
+    await queueCaregiverSms(db, {
+      patientUid,
+      deviceId,
+      caregiverUids,
+      smsDocPrefix: `taken_${logId}`,
+      sourceEventId: logId,
+      triggeredBy: "dose_taken",
+      message: `SMARTDOSE ${deviceId}: Patient confirmed taking the medication${slotLabel ? ` from ${slotLabel}` : ""}${lateSuffix}.`,
+    });
+
+    const recipients = [...new Set([patientUid, ...caregiverUids])];
+    return deliverAlertToRecipients(db, messaging, {
+      kind: "taken",
+      id: logId,
+      patientUid,
+      deviceId,
+      recipients,
+      inAppAlert: {
+        title: status === "late" ? "Medication taken (late)" : "Medication taken",
+        body: `The patient confirmed taking the medication${slotLabel ? ` (${slotLabel})` : ""}.`,
+        extra: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
+      },
+      pushNotification: {
+        title: slotLabel ? `Dose taken (${slotLabel})` : "Dose taken",
+        body: "Patient confirmed taking the scheduled dose. Open SmartDose Alerts to review.",
+      },
+      dataExtras: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
+    });
+  });
+}
+
+export async function confirmDoseTaken(
+  db: Firestore,
+  messaging: Pick<Messaging, "sendEachForMulticast">,
+  options: {logId: string; actorUid: string},
+): Promise<{status: number; ok: boolean; alreadyConfirmed?: boolean; error?: string}> {
+  const {logId, actorUid} = options;
+  if (!actorUid || !/^[A-Za-z0-9_.-]{1,128}$/.test(logId)) {
+    return {status: 400, ok: false, error: "Invalid dose log ID."};
+  }
+  const logRef = db.doc(`dispensingLogs/${logId}`);
   const reminderRef = db.doc(`doseReminders/${logId}`);
-  const hadActiveReminder = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(reminderRef);
-    if (!snap.exists) return false;
-    const wasActive = snap.get("active") === true;
-    if (wasActive) {
+  const txResult = await db.runTransaction(async (tx) => {
+    const [logSnap, reminderSnap] = await Promise.all([tx.get(logRef), tx.get(reminderRef)]);
+    if (!logSnap.exists) {
+      return {status: 404, ok: false as const, error: "Medication log not found."};
+    }
+    const before = logSnap.data() || {};
+    if (before.patientUid !== actorUid) {
+      return {status: 403, ok: false as const, error: "Only the patient can confirm medication taken."};
+    }
+    if (reminderSnap.exists && reminderSnap.get("active") === true) {
       tx.update(reminderRef, {active: false, updatedAt: FieldValue.serverTimestamp()});
     }
-    return true;
+    const currentStatus = typeof before.status === "string" ? before.status.toLowerCase() : "";
+    const legacyRelease = currentStatus === "taken" &&
+      before.irVerified === true &&
+      typeof before.sourceEventId === "string" && before.sourceEventId.length > 0 &&
+      !before.patientConfirmedBy;
+    if (currentStatus === "taken" && before.patientConfirmedBy === actorUid) {
+      return {status: 200, ok: true as const, alreadyConfirmed: true, before, after: before};
+    }
+    if (currentStatus !== "dispensed" && !legacyRelease) {
+      return {status: 409, ok: false as const, error: "Only a dispensed dose can be marked taken."};
+    }
+    tx.update(logRef, {
+      status: "taken",
+      patientConfirmedBy: actorUid,
+      patientConfirmedAt: FieldValue.serverTimestamp(),
+    });
+    return {
+      status: 200,
+      ok: true as const,
+      alreadyConfirmed: false,
+      before,
+      after: {...before, status: "taken", patientConfirmedBy: actorUid},
+    };
   });
-
-  const status = after.status;
-  const confirmedIntake = status === "taken" || status === "late";
-  const transitionedFromDispensed = before ? before.status === "dispensed" :
-    (hadActiveReminder || Boolean(after.patientConfirmedBy));
-  if (!messaging || !confirmedIntake || !transitionedFromDispensed) return 0;
-
-  const patientUid = after.patientUid;
-  const deviceId = after.deviceId;
-  if (typeof patientUid !== "string" || typeof deviceId !== "string") return 0;
-  const caregiverUids = await verifyDevicePatientBinding(db, patientUid, deviceId);
-  if (!caregiverUids) return 0;
-
-  const slotLabel = formatSlotLabel(after);
-  const lateSuffix = status === "late" ? " (late)" : "";
-  await queueCaregiverSms(db, {
-    patientUid,
-    deviceId,
-    caregiverUids,
-    smsDocPrefix: `taken_${logId}`,
-    sourceEventId: logId,
-    triggeredBy: "dose_taken",
-    message: `SMARTDOSE ${deviceId}: Patient confirmed taking the medication${slotLabel ? ` from ${slotLabel}` : ""}${lateSuffix}.`,
-  });
-
-  const recipients = [...new Set([patientUid, ...caregiverUids])];
-  return deliverAlertToRecipients(db, messaging, {
-    kind: "taken",
-    id: logId,
-    patientUid,
-    deviceId,
-    recipients,
-    inAppAlert: {
-      title: status === "late" ? "Medication taken (late)" : "Medication taken",
-      body: `The patient confirmed taking the medication${slotLabel ? ` (${slotLabel})` : ""}.`,
-      extra: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
-    },
-    pushNotification: {
-      title: slotLabel ? `Dose taken (${slotLabel})` : "Dose taken",
-      body: "Patient confirmed taking the scheduled dose. Open SmartDose Alerts to review.",
-    },
-    dataExtras: {sourceLogId: logId, ...(slotLabel ? {compCode: slotLabel} : {})},
-  });
+  if (!txResult.ok) {
+    return {status: txResult.status, ok: false, error: txResult.error};
+  }
+  await syncDoseReminderOnUpdate(db, logId, txResult.after, messaging, txResult.before);
+  return {status: 200, ok: true, alreadyConfirmed: txResult.alreadyConfirmed};
 }
 
 export async function processDoseReminders(db: Firestore, messaging: Pick<Messaging, "sendEachForMulticast">,

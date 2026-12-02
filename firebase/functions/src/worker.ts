@@ -1,8 +1,10 @@
 import http from "node:http";
 import {applicationDefault, cert, deleteApp, getApps, initializeApp, ServiceAccount} from "firebase-admin/app";
+import {getAuth} from "firebase-admin/auth";
 import {DocumentData, Firestore, getFirestore, Timestamp} from "firebase-admin/firestore";
 import {getMessaging, Messaging} from "firebase-admin/messaging";
 import {
+  confirmDoseTaken,
   notifyDispense,
   notifyStockChange,
   processDoseReminders,
@@ -13,6 +15,7 @@ import {
 export interface WorkerOptions {
   db: Firestore;
   messaging: Pick<Messaging, "sendEachForMulticast">;
+  verifyIdToken?: (idToken: string) => Promise<{uid: string}>;
   port?: number;
   reminderPollMs?: number;
   lookbackMs?: number;
@@ -48,6 +51,7 @@ export async function startNotificationWorker(options: WorkerOptions): Promise<N
   const {
     db,
     messaging,
+    verifyIdToken,
     port = Number(process.env.PORT || 8080),
     reminderPollMs = 60_000,
     lookbackMs = 5 * 60_000,
@@ -154,6 +158,34 @@ export async function startNotificationWorker(options: WorkerOptions): Promise<N
   }, reminderPollMs);
   timer.unref?.();
 
+  const readJsonBody = (req: http.IncomingMessage): Promise<Record<string, unknown> | null> =>
+    new Promise((resolve) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      let rejected = false;
+      req.on("data", (chunk: Buffer) => {
+        if (rejected) return;
+        total += chunk.length;
+        if (total > 4096) {
+          rejected = true;
+          resolve(null);
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on("end", () => {
+        if (rejected) return;
+        try {
+          const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          resolve(parsed && typeof parsed === "object" && !Array.isArray(parsed) ?
+            parsed as Record<string, unknown> : null);
+        } catch {
+          resolve(null);
+        }
+      });
+      req.on("error", () => resolve(null));
+    });
+
   const server = http.createServer((req, res) => {
     if (req.url === "/" || req.url === "/health") {
       res.writeHead(200, {"Content-Type": "application/json"});
@@ -163,6 +195,47 @@ export async function startNotificationWorker(options: WorkerOptions): Promise<N
         uptimeSec: Math.floor((Date.now() - startedAtMs) / 1000),
         lastReminderCheckAt,
       }));
+      return;
+    }
+    if (req.url === "/confirm-taken" && req.method === "POST") {
+      void (async () => {
+        if (!verifyIdToken) {
+          res.writeHead(503, {"Content-Type": "application/json"});
+          res.end(JSON.stringify({ok: false, error: "Token verification unavailable."}));
+          return;
+        }
+        const authHeader = req.headers.authorization || "";
+        const match = authHeader.match(/^Bearer\s+(.+)$/i);
+        if (!match) {
+          res.writeHead(401, {"Content-Type": "application/json"});
+          res.end(JSON.stringify({ok: false, error: "Missing authorization token."}));
+          return;
+        }
+        let actorUid = "";
+        try {
+          const decoded = await verifyIdToken(match[1].trim());
+          actorUid = decoded.uid;
+        } catch {
+          res.writeHead(401, {"Content-Type": "application/json"});
+          res.end(JSON.stringify({ok: false, error: "Invalid authorization token."}));
+          return;
+        }
+        const body = await readJsonBody(req);
+        const logId = typeof body?.logId === "string" ? body.logId.trim() : "";
+        const result = await confirmDoseTaken(db, messaging, {logId, actorUid});
+        res.writeHead(result.status, {"Content-Type": "application/json"});
+        res.end(JSON.stringify({
+          ok: result.ok,
+          ...(result.alreadyConfirmed !== undefined ? {alreadyConfirmed: result.alreadyConfirmed} : {}),
+          ...(result.error ? {error: result.error} : {}),
+        }));
+      })().catch((err) => {
+        onError("confirmTakenEndpoint", err);
+        if (!res.headersSent) {
+          res.writeHead(500, {"Content-Type": "application/json"});
+          res.end(JSON.stringify({ok: false, error: "Internal server error."}));
+        }
+      });
       return;
     }
     res.writeHead(404);
@@ -202,9 +275,11 @@ async function main(): Promise<void> {
     projectId,
     ...(process.env.FIRESTORE_EMULATOR_HOST ? {} : {credential: resolveCredential()}),
   });
+  const auth = getAuth(app);
   const handle = await startNotificationWorker({
     db: getFirestore(app),
     messaging: getMessaging(app),
+    verifyIdToken: (idToken) => auth.verifyIdToken(idToken),
   });
   console.log(`SmartDose notification worker listening on :${handle.port} (project: ${projectId})`);
 

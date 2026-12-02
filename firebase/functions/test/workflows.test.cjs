@@ -324,7 +324,17 @@ test('standalone notification worker handles health check, dispense, stock drop,
   await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});
   await db.doc(`compartments/${deviceId}_comp_1`).update({medicationName: 'Private Med', stockCount: 16, maxCapacity: 20});
 
-  const worker = await startNotificationWorker({db, messaging, port: 0, reminderPollMs: 60000});
+  const worker = await startNotificationWorker({
+    db,
+    messaging,
+    port: 0,
+    reminderPollMs: 60000,
+    verifyIdToken: async (token) => {
+      if (token === 'patient-token') return {uid: patientUid};
+      if (token === 'caregiver-token') return {uid: caregiverUid};
+      throw new Error('Invalid token');
+    },
+  });
   try {
     const health = await fetch(`http://127.0.0.1:${worker.port}/health`);
     assert.equal(health.status, 200);
@@ -358,6 +368,26 @@ test('standalone notification worker handles health check, dispense, stock drop,
     assert.equal((await db.doc('doseReminders/worker-dose-1').get()).get('active'), false);
     assert.equal(sent.length, 8);
     assert.equal((await db.collection('sms_queue').get()).size, 2);
+
+    // Authenticated POST /confirm-taken endpoint rejects caregiver and confirms for patient.
+    await db.doc('dispensingLogs/worker-dose-2').set({...event('dispensed'), createdAt: Timestamp.now(), timestamp: Timestamp.now()});
+    await new Promise((r) => setTimeout(r, 150));
+    const denied = await fetch(`http://127.0.0.1:${worker.port}/confirm-taken`, {
+      method: 'POST',
+      headers: {'Authorization': 'Bearer caregiver-token', 'Content-Type': 'application/json'},
+      body: JSON.stringify({logId: 'worker-dose-2'}),
+    });
+    assert.equal(denied.status, 403);
+
+    const okRes = await fetch(`http://127.0.0.1:${worker.port}/confirm-taken`, {
+      method: 'POST',
+      headers: {'Authorization': 'Bearer patient-token', 'Content-Type': 'application/json'},
+      body: JSON.stringify({logId: 'worker-dose-2'}),
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal((await db.doc('dispensingLogs/worker-dose-2').get()).get('status'), 'taken');
+    assert.equal((await db.doc('dispensingLogs/worker-dose-2').get()).get('patientConfirmedBy'), patientUid);
+    assert.equal((await db.doc('doseReminders/worker-dose-2').get()).get('active'), false);
   } finally {
     await worker.close();
   }
