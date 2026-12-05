@@ -411,42 +411,76 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
               if (status == 'dispensed' &&
                   _actorUid == _uid &&
                   item['docId'] != null) ...[
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00A36C),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24)),
+                      elevation: 0,
+                    ),
                     onPressed: () => _confirmTaken(item, ctx),
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Mark as Taken')),
-              ] else if (status == 'dispensed' &&
-                  _actorUid != _uid &&
-                  item['docId'] != null) ...[
-                const SizedBox(height: 14),
-                Text(
-                  'Waiting for the patient to tap Mark as Taken in their SmartDose app.',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: secondaryTextColor),
+                    icon: const Icon(Icons.check_circle_outline, size: 20),
+                    label: const Text('Mark as Taken',
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primaryTextColor,
+                      side: BorderSide(
+                          color: theme.dividerColor.withValues(alpha: 0.8)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24)),
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close',
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ] else ...[
+                if (status == 'dispensed' &&
+                    _actorUid != _uid &&
+                    item['docId'] != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Waiting for the patient to tap Mark as Taken in their SmartDose app.',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: secondaryTextColor),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00A36C),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24)),
+                      elevation: 0,
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white)),
+                  ),
                 ),
               ],
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00A36C),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24)),
-                    elevation: 0,
-                  ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Close',
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white)),
-                ),
-              ),
             ],
           ),
         ),
