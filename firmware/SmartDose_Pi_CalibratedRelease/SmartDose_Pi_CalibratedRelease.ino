@@ -745,8 +745,9 @@ static char localSmsOutcome[17] = "none";
 
 static const uint32_t DOSE_REMINDER_INTERVAL_MS = 180000UL;
 static const uint32_t DOSE_REMINDER_WINDOW_MS   = 1800000UL;
-static const int BUZZER_LOUD_HZ_A = 2400;
-static const int BUZZER_LOUD_HZ_B = 2700;
+static const int BUZZER_LOUD_HZ_A = 2700;
+static const int BUZZER_LOUD_HZ_B = 3300;
+static const int BUZZER_LOUD_HZ_C = 3900;
 static bool doseReminderActive = false;
 static uint8_t doseReminderSlot = 0;
 static uint32_t doseReminderStartedMs = 0;
@@ -779,6 +780,7 @@ void stopDosePickupReminder(const char* line1, const char* line2) {
   doseReminderOkHoldStartMs = 0;
   doseReminderEventId[0] = '\0';
   noTone(BUZZER_PIN);
+  digitalWrite(BUZZER_PIN, LOW);
   if (doseReminderTrackQueue) {
     DoseReminderRef cleared = {};
     xQueueOverwrite(doseReminderTrackQueue, &cleared);
@@ -792,6 +794,7 @@ void serviceDosePickupReminder() {
     if (doseReminderBeepStep) {
       doseReminderBeepStep = 0;
       noTone(BUZZER_PIN);
+      digitalWrite(BUZZER_PIN, LOW);
     }
     doseReminderOkHoldStartMs = 0;
     return;
@@ -813,19 +816,32 @@ void serviceDosePickupReminder() {
     doseReminderOkHoldStartMs = 0;
   }
 
+  // Two-round, 8-pulse sweep across the passive piezo's resonant peaks
+  // (2.7 / 3.3 / 3.9 kHz) for higher volume without blocking loop().
   if (doseReminderBeepStep > 0 && int32_t(now - doseReminderBeepNextMs) >= 0) {
-    if (doseReminderBeepStep <= 7 && (doseReminderBeepStep % 2 == 1)) {
-      const int freq = (doseReminderBeepStep % 4 == 1) ? BUZZER_LOUD_HZ_A : BUZZER_LOUD_HZ_B;
-      const int dur = (doseReminderBeepStep == 7) ? 320 : 220;
-      tone(BUZZER_PIN, freq, dur);
-      doseReminderBeepNextMs = now + uint32_t(dur) + 90UL;
-      doseReminderBeepStep++;
-    } else if (doseReminderBeepStep <= 7) {
+    if (doseReminderBeepStep == 8) {
       noTone(BUZZER_PIN);
-      doseReminderBeepNextMs = now + 20UL;
+      digitalWrite(BUZZER_PIN, LOW);
+      doseReminderBeepNextMs = now + 220UL;
       doseReminderBeepStep++;
+    } else if (doseReminderBeepStep <= 15) {
+      const uint8_t roundStep = ((doseReminderBeepStep - 1) % 8) + 1;
+      if (roundStep % 2 == 1) {
+        const int freq = (roundStep == 1) ? BUZZER_LOUD_HZ_A
+            : (roundStep == 5) ? BUZZER_LOUD_HZ_C : BUZZER_LOUD_HZ_B;
+        const int dur = (roundStep == 7) ? 420 : 260;
+        tone(BUZZER_PIN, freq, dur);
+        doseReminderBeepNextMs = now + uint32_t(dur) + 25UL;
+        doseReminderBeepStep++;
+      } else {
+        noTone(BUZZER_PIN);
+        digitalWrite(BUZZER_PIN, LOW);
+        doseReminderBeepNextMs = now + 35UL;
+        doseReminderBeepStep++;
+      }
     } else {
       noTone(BUZZER_PIN);
+      digitalWrite(BUZZER_PIN, LOW);
       doseReminderBeepStep = 0;
     }
   }
