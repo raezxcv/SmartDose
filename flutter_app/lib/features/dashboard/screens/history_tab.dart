@@ -416,6 +416,17 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     onPressed: () => _confirmTaken(item, ctx),
                     icon: const Icon(Icons.check_circle_outline),
                     label: const Text('Mark as Taken')),
+              ] else if (status == 'dispensed' &&
+                  _actorUid != _uid &&
+                  item['docId'] != null) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Waiting for the patient to tap Mark as Taken in their SmartDose app.',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: secondaryTextColor),
+                ),
               ],
               const SizedBox(height: 20),
               SizedBox(
@@ -536,20 +547,25 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
         }
         final docs = snapshot.data?.docs ?? [];
 
-        // Build per-day taken counts for last 7 days
+        // Build per-day counts for last 7 days
         final now = _now;
         final today = DateTime(now.year, now.month, now.day);
         final Map<int, int> takenPerDay = {}; // dayOffset (0=6d ago, 6=today)
+        final Map<int, int> pendingPerDay = {};
+        final Map<int, int> missedPerDay = {};
         final Map<int, int> scheduledPerDay = {};
         for (int i = 0; i < 7; i++) {
           takenPerDay[i] = 0;
+          pendingPerDay[i] = 0;
+          missedPerDay[i] = 0;
           scheduledPerDay[i] = 0;
         }
 
         for (final doc in docs) {
           final data = doc.data();
           if (data['eventTimeKnown'] == false) continue;
-          final ts = data['timestamp'] as Timestamp?;
+          final ts =
+              (data['timestamp'] ?? data['createdAt']) as Timestamp?;
           if (ts == null) continue;
           final date = ts.toDate();
           final dayDate = DateTime(date.year, date.month, date.day);
@@ -558,12 +574,18 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
           final dayIdx = 6 - diff;
           if (isRecordedIntake(data)) {
             takenPerDay[dayIdx] = (takenPerDay[dayIdx] ?? 0) + 1;
+          } else if (doseOutcome(data) == 'dispensed') {
+            pendingPerDay[dayIdx] = (pendingPerDay[dayIdx] ?? 0) + 1;
+          } else {
+            missedPerDay[dayIdx] = (missedPerDay[dayIdx] ?? 0) + 1;
           }
           scheduledPerDay[dayIdx] = (scheduledPerDay[dayIdx] ?? 0) + 1;
         }
 
         // Compute weekly adherence %
         final totalTaken = takenPerDay.values.fold(0, (a, b) => a + b);
+        final totalPending = pendingPerDay.values.fold(0, (a, b) => a + b);
+        final totalMissed = missedPerDay.values.fold(0, (a, b) => a + b);
         final totalScheduled = scheduledPerDay.values.fold(0, (a, b) => a + b);
         final adherenceText = totalScheduled == 0
             ? '—'
@@ -625,6 +647,27 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   ),
                 ],
               ),
+              if (totalScheduled > 0) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
+                  children: [
+                    _buildChartLegendItem(
+                        const Color(0xFF00A36C),
+                        '$totalTaken taken',
+                        secondaryTextColor),
+                    _buildChartLegendItem(
+                        const Color(0xFF3B82F6),
+                        '$totalPending awaiting',
+                        secondaryTextColor),
+                    _buildChartLegendItem(
+                        const Color(0xFFEF4444),
+                        '$totalMissed missed/other',
+                        secondaryTextColor),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               SizedBox(
                 height: 125,
@@ -636,10 +679,20 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                       touchTooltipData: BarTouchTooltipData(
                         tooltipBgColor: cardBgColor,
                         getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                          final idx = group.x.toInt();
+                          final dayTaken = takenPerDay[idx] ?? 0;
+                          final dayTotal = scheduledPerDay[idx] ?? 0;
+                          final dayPct = dayTotal == 0
+                              ? 0
+                              : (dayTaken / dayTotal * 100).round();
+                          final label = dayTotal == 0
+                              ? 'No records'
+                              : '$dayTaken/$dayTotal taken ($dayPct%)';
                           return BarTooltipItem(
-                            '${rod.toY.round()}%',
+                            label,
                             TextStyle(
                                 color: primaryTextColor,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold),
                           );
                         },
@@ -679,12 +732,14 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     gridData: const FlGridData(show: false),
                     borderData: FlBorderData(show: false),
                     barGroups: List.generate(7, (i) {
-                      final taken = takenPerDay[i] ?? 0;
-                      final scheduled = scheduledPerDay[i] ?? 0;
-                      final pct = scheduled == 0
-                          ? 0.0
-                          : (taken / scheduled * 100).clamp(0.0, 100.0);
-                      return _makeBarGroup(i, pct, isDark);
+                      return _makeBarGroup(
+                        i,
+                        taken: takenPerDay[i] ?? 0,
+                        pending: pendingPerDay[i] ?? 0,
+                        missed: missedPerDay[i] ?? 0,
+                        total: scheduledPerDay[i] ?? 0,
+                        isDark: isDark,
+                      );
                     }),
                   ),
                 ),
@@ -696,17 +751,61 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
     );
   }
 
-  BarChartGroupData _makeBarGroup(int x, double y, bool isDark) {
+  Widget _buildChartLegendItem(Color color, String label, Color textColor) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+              fontSize: 12, fontWeight: FontWeight.w600, color: textColor),
+        ),
+      ],
+    );
+  }
+
+  BarChartGroupData _makeBarGroup(
+    int x, {
+    required int taken,
+    required int pending,
+    required int missed,
+    required int total,
+    required bool isDark,
+  }) {
+    final stackItems = <BarChartRodStackItem>[];
+    double cursor = 0;
+    if (total > 0) {
+      final takenEnd = (taken / total * 100).clamp(0.0, 100.0);
+      if (takenEnd > cursor) {
+        stackItems.add(BarChartRodStackItem(
+            cursor, takenEnd, const Color(0xFF00A36C)));
+        cursor = takenEnd;
+      }
+      final pendingEnd = ((taken + pending) / total * 100).clamp(0.0, 100.0);
+      if (pendingEnd > cursor) {
+        stackItems.add(BarChartRodStackItem(
+            cursor, pendingEnd, const Color(0xFF3B82F6)));
+        cursor = pendingEnd;
+      }
+      if (missed > 0 && 100.0 > cursor) {
+        stackItems.add(BarChartRodStackItem(
+            cursor, 100.0, const Color(0xFFEF4444).withValues(alpha: 0.8)));
+        cursor = 100.0;
+      }
+    }
     return BarChartGroupData(
       x: x,
       barRods: [
         BarChartRodData(
-          toY: y,
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF00C882), Color(0xFF00A36C)],
-          ),
+          toY: total > 0 ? 100.0 : 0.0,
+          rodStackItems: stackItems,
+          color: const Color(0xFF00A36C),
           width: 28,
           borderRadius: BorderRadius.circular(24),
           backDrawRodData: BackgroundBarChartRodData(

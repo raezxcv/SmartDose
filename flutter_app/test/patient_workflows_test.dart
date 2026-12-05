@@ -448,6 +448,81 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     db.dispose();
   });
+
+  testWidgets(
+      'history weekly chart shows breakdown and caregiver detail sheet explains patient confirmation',
+      (tester) async {
+    final db = MemoryFirestore({
+      'dispensingLogs/d1': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'medicationName': 'Losartan',
+        'dosage': '50mg',
+        'status': 'dispensed',
+        'irVerified': true,
+        'timestamp': Timestamp.fromDate(today),
+      },
+      'dispensingLogs/d2': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'medicationName': 'Vitamin D',
+        'status': 'taken',
+        'patientConfirmedBy': 'patient-a',
+        'timestamp': Timestamp.fromDate(today),
+      },
+      'dispensingLogs/d3': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'medicationName': 'Atorvastatin',
+        'status': 'missed',
+        'createdAt': Timestamp.fromDate(today),
+      },
+    });
+
+    // Caregiver view: sees chart breakdown and waiting hint on Dispensed sheet.
+    await tester.pumpWidget(app(PatientHistoryTab(
+      patientUid: 'patient-a',
+      firestore: db,
+      currentUserUid: () => 'caregiver-a',
+      now: () => today,
+    )));
+    await settle(tester);
+
+    expect(find.text('33%'), findsOneWidget);
+    expect(find.text('3 dose records'), findsOneWidget);
+    expect(find.text('1 taken'), findsOneWidget);
+    expect(find.text('1 awaiting'), findsOneWidget);
+    expect(find.text('1 missed/other'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Losartan').first);
+    await tester.tap(find.text('Losartan').first);
+    await settle(tester);
+    expect(find.text('Mark as Taken'), findsNothing);
+    expect(
+        find.text(
+            'Waiting for the patient to tap Mark as Taken in their SmartDose app.'),
+        findsOneWidget);
+    await tester.ensureVisible(find.text('Close'));
+    await tester.tap(find.text('Close'));
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+
+    // Patient view: sees Mark as Taken inside Dispensed detail sheet.
+    await tester.pumpWidget(app(PatientHistoryTab(
+      firestore: db,
+      currentUserUid: () => 'patient-a',
+      now: () => today,
+    )));
+    await settle(tester);
+    await tester.ensureVisible(find.text('Losartan').first);
+    await tester.tap(find.text('Losartan').first);
+    await settle(tester);
+    expect(find.text('Mark as Taken'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    db.dispose();
+  });
 }
 
 class _Auth implements FirebaseAuth {
