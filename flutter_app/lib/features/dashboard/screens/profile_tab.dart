@@ -432,11 +432,18 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                                 final messenger = ScaffoldMessenger.of(context);
                                 final uid = _uid;
                                 final newPhoto = photoUrlCtrl.text.trim();
+                                final rawPhone = phoneCtrl.text.trim();
+                                final cleanedPhone = rawPhone.replaceAll(
+                                    RegExp(r'[\s()\-]'), '');
+                                final savedPhone = RegExp(r'^\+?[0-9]{8,15}$')
+                                        .hasMatch(cleanedPhone)
+                                    ? cleanedPhone
+                                    : rawPhone;
                                 try {
                                   if (uid != null) {
                                     await _db.collection('users').doc(uid).set({
                                       'name': nameCtrl.text.trim(),
-                                      'phone': phoneCtrl.text.trim(),
+                                      'phone': savedPhone,
                                       'dob': dobCtrl.text.trim(),
                                       'dateOfBirth': dobCtrl.text.trim(),
                                       'photoUrl': newPhoto,
@@ -445,6 +452,30 @@ class _PatientProfileTabState extends ConsumerState<PatientProfileTab> {
                                           selectedGradientIdx,
                                     }, SetOptions(merge: true)).timeout(
                                         widget.loadTimeout);
+                                    final linkedPatient =
+                                        data?['linkedPatientUid'] as String?;
+                                    if (data?['role'] == 'caregiver' &&
+                                        linkedPatient != null &&
+                                        linkedPatient.isNotEmpty &&
+                                        savedPhone.isNotEmpty) {
+                                      try {
+                                        final contacts = await _db
+                                            .collection('contacts')
+                                            .where('patientUid',
+                                                isEqualTo: linkedPatient)
+                                            .where('caregiverUid',
+                                                isEqualTo: uid)
+                                            .get()
+                                            .timeout(widget.loadTimeout);
+                                        for (final doc in contacts.docs) {
+                                          await doc.reference.update({
+                                            'phone': savedPhone,
+                                            'updatedAt':
+                                                FieldValue.serverTimestamp(),
+                                          }).timeout(widget.loadTimeout);
+                                        }
+                                      } catch (_) {}
+                                    }
                                     try {
                                       await _auth.currentUser
                                           ?.updatePhotoURL(newPhoto);

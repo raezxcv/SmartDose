@@ -217,6 +217,24 @@ test('taken confirmation sends push + caregiver SMS and never duplicates on retr
   assert.equal(sms.length, 1);
   assert.match(sms[0].get('message'), /Patient confirmed taking the medication from C2/);
 });
+test('taken confirmation uses caregiver profile phone when contacts is missing or stale', async () => {
+  await notificationFixture();
+  await db.doc(`users/${caregiverUid}`).update({phone: '+63 917-555-0101'});
+  await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '09170000000'});
+  const t0 = 1_750_000_000_000;
+  const dispensed = {...event('dispensed'), compCode: 'C1', slot: 1, timestamp: Timestamp.fromMillis(t0)};
+  await db.doc('dispensingLogs/dose-taken-profile').set(dispensed);
+  await notifyDispense(db, messaging, 'dose-taken-profile', dispensed, t0);
+
+  const taken = {...dispensed, status: 'taken', patientConfirmedBy: patientUid};
+  await db.doc('dispensingLogs/dose-taken-profile').update({status: 'taken', patientConfirmedBy: patientUid});
+  await syncDoseReminderOnUpdate(db, 'dose-taken-profile', taken, messaging, dispensed);
+
+  const sms = (await db.collection('sms_queue').get()).docs;
+  assert.equal(sms.length, 1);
+  assert.equal(sms[0].get('to'), '+639175550101');
+  assert.equal(sms[0].get('triggeredBy'), 'dose_taken');
+});
 test('unconfirmed dispensed dose escalates to missed push + SMS at 30 minutes', async () => {
   await notificationFixture();
   await db.doc('contacts/cg').set({patientUid, caregiverUid, phone: '+639000000000'});

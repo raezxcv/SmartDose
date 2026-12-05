@@ -38,13 +38,15 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     return RegExp(r'^\+?[0-9]{8,15}$').hasMatch(number) ? number : null;
   }
 
+  String? get _actorUid => widget.currentUserUid != null
+      ? widget.currentUserUid!()
+      : FirebaseAuth.instance.currentUser?.uid;
+
   String? get _targetUid {
     final patient = widget.patientUid?.trim();
     if (patient != null && patient.isNotEmpty) return patient;
     if (widget.isCaregiver) return null;
-    return widget.currentUserUid != null
-        ? widget.currentUserUid!()
-        : FirebaseAuth.instance.currentUser?.uid;
+    return _actorUid;
   }
 
   @override
@@ -282,6 +284,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                   tooltip: 'Edit SOS contact',
                   onPressed: () => _showAddContactDialog(existingContact: {
                     'id': caregiver['contactId'],
+                    'caregiverUid': caregiver['caregiverUid'],
                     'name': name,
                     'phone': phone,
                     'relationship': relationship,
@@ -554,6 +557,22 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                                     await contactRef
                                         .update(contactData)
                                         .timeout(widget.loadTimeout);
+                                    final linkedCaregiverUid =
+                                        existingContact['caregiverUid']
+                                            as String?;
+                                    if (linkedCaregiverUid != null &&
+                                        linkedCaregiverUid == _actorUid) {
+                                      try {
+                                        await _db
+                                            .collection('users')
+                                            .doc(linkedCaregiverUid)
+                                            .update({
+                                          'phone': phone,
+                                          'updatedAt':
+                                              FieldValue.serverTimestamp(),
+                                        }).timeout(widget.loadTimeout);
+                                      } catch (_) {}
+                                    }
                                   } else {
                                     contactData['createdAt'] =
                                         FieldValue.serverTimestamp();

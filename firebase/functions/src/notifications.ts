@@ -41,6 +41,12 @@ async function verifyDevicePatientBinding(db: Firestore, patientUid: string, dev
     caregivers.filter((uid): uid is string => typeof uid === "string" && !uid.includes("/")) : [];
 }
 
+function normalizeSmsPhone(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.trim().replace(/[\s()-]/g, "");
+  return /^\+?[0-9]{8,15}$/.test(cleaned) ? cleaned : null;
+}
+
 async function queueCaregiverSms(db: Firestore, options: {
   patientUid: string;
   deviceId: string;
@@ -53,15 +59,40 @@ async function queueCaregiverSms(db: Firestore, options: {
   const {patientUid, deviceId, caregiverUids, smsDocPrefix, sourceEventId, triggeredBy, message} = options;
   const profile = await db.doc(`users/${patientUid}`).get();
   if (profile.get("preferences.smsToCaregiver") === false) return 0;
-  const contacts = await db.collection("contacts").where("patientUid", "==", patientUid).limit(20).get();
-  const approved = new Set(caregiverUids.filter((uid) => uid !== patientUid));
-  const queued = new Set<string>();
-  let created = 0;
+  const approvedList = [...new Set(caregiverUids.filter((uid) => uid !== patientUid))];
+  if (approvedList.length === 0) return 0;
+  const approved = new Set(approvedList);
+
+  const [contacts, caregiverProfiles] = await Promise.all([
+    db.collection("contacts").where("patientUid", "==", patientUid).limit(20).get(),
+    Promise.all(approvedList.map((uid) => db.doc(`users/${uid}`).get())),
+  ]);
+
+  // Firmware's caregiverPhoneAllowed() only accepts users/{caregiverUid}.phone/phoneNumber
+  // when role == "caregiver", so prefer that exact value and fall back to contacts.
+  const profilePhoneByUid = new Map<string, string>();
+  for (let i = 0; i < approvedList.length; i++) {
+    const cgDoc = caregiverProfiles[i];
+    if (!cgDoc.exists || cgDoc.get("role") !== "caregiver") continue;
+    const phone = normalizeSmsPhone(cgDoc.get("phone")) ??
+      normalizeSmsPhone(cgDoc.get("phoneNumber"));
+    if (phone) profilePhoneByUid.set(approvedList[i], phone);
+  }
+
+  const contactPhoneByUid = new Map<string, string>();
   for (const contact of contacts.docs) {
     const caregiverUid: unknown = contact.get("caregiverUid");
-    if (typeof caregiverUid !== "string" || !approved.has(caregiverUid)) continue;
-    const phone: unknown = contact.get("phone");
-    if (typeof phone !== "string" || !/^\+?[0-9]{8,15}$/.test(phone) || queued.has(phone)) continue;
+    if (typeof caregiverUid !== "string" || !approved.has(caregiverUid) ||
+        contactPhoneByUid.has(caregiverUid)) continue;
+    const phone = normalizeSmsPhone(contact.get("phone"));
+    if (phone) contactPhoneByUid.set(caregiverUid, phone);
+  }
+
+  const queued = new Set<string>();
+  let created = 0;
+  for (const uid of approvedList) {
+    const phone = profilePhoneByUid.get(uid) ?? contactPhoneByUid.get(uid);
+    if (!phone || queued.has(phone)) continue;
     queued.add(phone);
     const phoneId = createHash("sha256").update(phone).digest("hex").slice(0, 32);
     const reference = db.doc(`sms_queue/${smsDocPrefix}_${phoneId}`);
