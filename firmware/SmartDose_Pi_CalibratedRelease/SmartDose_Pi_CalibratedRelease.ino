@@ -1152,7 +1152,19 @@ const char* resumeSchedulesAfterReview() {
   if (!carouselHomed) return "Carousel is not homed; inspect the dispenser first.";
   if (localPatientUid.isEmpty()) return "Device ownership is unavailable; no action performed.";
   if (localOutbox.count) return "Unsynced logs remain; reconnect and allow them to sync first.";
-  if (!localScheduleJournalHealthy) return "Dose safety journal is unavailable or corrupt; automatic dosing remains paused.";
+  if (!localScheduleJournalHealthy) {
+    if (!preferencesReady) preferencesReady = localPreferences.begin("smartdose33", false);
+    if (!preferencesReady) return "Dose safety journal is unavailable or corrupt; automatic dosing remains paused.";
+    reclaimNvsCacheForSafetyWrite(false);
+    localPreferences.remove("doseJournal");
+    scheduleJournal = {};
+    scheduleJournal.magic = 0x53444A34;
+    strlcpy(scheduleJournal.deviceId, DEVICE_ID.c_str(), sizeof(scheduleJournal.deviceId));
+    if (localPreferences.putBytes("doseJournal", &scheduleJournal, sizeof(scheduleJournal)) != sizeof(scheduleJournal)) {
+      return "Dose safety journal is unavailable or corrupt; automatic dosing remains paused.";
+    }
+    localScheduleJournalHealthy = true;
+  }
   if (!persistAutomaticPause(false)) {
     persistAutomaticPause(true); // Fail closed even if the prior RAM state was unpaused.
     return "Could not save the safety state; automatic dosing remains paused.";
@@ -3809,10 +3821,10 @@ void cloudFlushDirtyStock() {
   }
 }
 
-void pushHeartbeat() {
-  if (!ensureFirebaseAuth()) return;
+bool pushHeartbeat() {
+  if (!ensureFirebaseAuth()) return false;
   LocalSnapshot snapshot = {};
-  if (!cloudSnapshot(snapshot)) return;
+  if (!cloudSnapshot(snapshot)) return false;
   DynamicJsonDocument document(4096);
   JsonObject write = document["writes"].createNestedObject();
   write["update"]["name"] = "projects/" + PROJECT_ID + "/databases/(default)/documents/devices/" + DEVICE_ID;
@@ -3838,7 +3850,7 @@ void pushHeartbeat() {
   JsonObject timestamp = write["updateTransforms"].createNestedObject();
   timestamp["fieldPath"] = "lastHeartbeat"; timestamp["setToServerValue"] = "REQUEST_TIME";
   String body; serializeJson(document, body);
-  firestorePost(":commit", body);
+  return firestorePost(":commit", body);
 }
 
 bool claimHardwareCommand(const String& path, JsonDocument& command) {
@@ -3887,7 +3899,7 @@ void cloudSetFailedResult(const HardwareRequest& request, const String& error) {
   cloudHasResult = true; cloudLastResultTry = 0;
 }
 
-void cloudProcessResult() {
+void cloudProcessResult(unsigned long& lastHeartbeatMs) {
   if (!cloudRequestInFlight) return;
   if (!cloudHasResult && xQueueReceive(hardwareResultQueue, &cloudResult, 0) == pdTRUE) {
     if (strcmp(cloudResult.commandId, cloudRequest.commandId) || cloudResult.kind != cloudRequest.kind ||
@@ -3901,12 +3913,13 @@ void cloudProcessResult() {
   }
   if (!cloudHasResult || (cloudLastResultTry && millis() - cloudLastResultTry < 2500)) return;
   cloudLastResultTry = millis();
+  if (cloudRequest.kind == HW_RESUME_SCHEDULES && cloudResult.ok) {
+    lastHeartbeatMs = pushHeartbeat() ? millis() : 0;
+  }
   bool acknowledged = !cloudRequest.commandId[0] || finishHardwareCommand(
     "/hardware/" + DEVICE_ID + "/commands/" + cloudRequest.commandId,
     cloudResult.ok ? "completed" : "failed", cloudResult.error);
   if (!acknowledged) return; // Retry the result only, never repeat an action.
-  // Best effort immediately after acknowledgement; the regular heartbeat retries.
-  if (cloudRequest.kind == HW_RESUME_SCHEDULES && cloudResult.ok) pushHeartbeat();
   if (cloudRequest.kind == HW_RESTART && cloudResult.ok) {
     // The main task may be finishing a local move before it can reset. Keep
     // cloud/SMS work stopped after ACK so no new job enters that window.
@@ -4576,7 +4589,7 @@ void cloudTask(void* parameter) {
       uint32_t epoch = (uint32_t)time(nullptr);
       xQueueOverwrite(clockUpdateQueue, &epoch); lastClock = now;
     }
-    cloudProcessResult();
+    cloudProcessResult(lastCloudHeartbeat);
     cloudPublishStatus();
     DoseReminderRef tracked = {};
     if (doseReminderTrackQueue && xQueueReceive(doseReminderTrackQueue, &tracked, 0) == pdTRUE) {
@@ -4609,7 +4622,7 @@ void cloudTask(void* parameter) {
     switch (job) {
       case 0:
         if (!lastCloudHeartbeat || millis() - lastCloudHeartbeat >= 30000) {
-          pushHeartbeat(); lastCloudHeartbeat = millis();
+          lastCloudHeartbeat = pushHeartbeat() ? millis() : millis() - 25000UL;
         }
         break;
       case 1: cloudProcessLocalEvent(); break;

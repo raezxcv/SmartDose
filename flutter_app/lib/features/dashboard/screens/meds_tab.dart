@@ -54,6 +54,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _deviceStatusStream;
   Timer? _deviceStatusTimer;
   bool _resumingSchedules = false;
+  String? _resumedDeviceId;
+  DateTime? _resumedAt;
+  int? _resumedFromHeartbeatMs;
+  int? _latestDeviceHeartbeatMs;
   StreamSubscription? _compartmentSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _logsSub;
   bool _isInventoryLoaded = false;
@@ -108,6 +112,10 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final generation = ++_scopeGeneration;
     final uid = _uid;
     _linkedDeviceId = null;
+    _resumedDeviceId = null;
+    _resumedAt = null;
+    _resumedFromHeartbeatMs = null;
+    _latestDeviceHeartbeatMs = null;
     _latestCompartmentDocs = [];
     _latestLogDocs = [];
     _isInventoryLoaded = false;
@@ -322,35 +330,164 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Resume automatic dispensing?'),
-          content: SingleChildScrollView(
+        builder: (dialogContext, setDialogState) {
+          final theme = Theme.of(dialogContext);
+          final isDark = theme.brightness == Brightness.dark;
+          final primaryTextColor = theme.colorScheme.onSurface;
+          final secondaryTextColor = primaryTextColor.withValues(alpha: 0.72);
+          const emerald = Color(0xFF00A36C);
+
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1A1F24) : Colors.white,
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 10),
+            contentPadding: const EdgeInsets.fromLTRB(22, 4, 22, 8),
+            actionsPadding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
+            title: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: emerald.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.health_and_safety_outlined,
+                      color: emerald, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Resume automatic dispensing?',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: primaryTextColor,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
               child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                  'A scheduled dose due now may dispense immediately after resuming. A dose up to 4 minutes late may still dispense; older missed doses are not replayed. Check dosing instructions before continuing.'),
-              CheckboxListTile(
-                value: inspected,
-                onChanged: (value) =>
-                    setDialogState(() => inspected = value == true),
-                title: const Text(
-                    'I checked the tray, dispenser and previous dose outcome.'),
-                controlAffinity: ListTileControlAffinity.leading,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF12161A)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: theme.dividerColor.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Text(
+                      'A scheduled dose due now may dispense immediately after resuming. A dose up to 4 minutes late may still dispense; older missed doses are not replayed. Check dosing instructions before continuing.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: secondaryTextColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Material(
+                    color: inspected
+                        ? emerald.withValues(alpha: isDark ? 0.14 : 0.08)
+                        : (isDark
+                            ? const Color(0xFF12161A)
+                            : const Color(0xFFF8FAFC)),
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: inspected
+                            ? emerald.withValues(alpha: 0.6)
+                            : theme.dividerColor,
+                      ),
+                    ),
+                    child: CheckboxListTile(
+                      value: inspected,
+                      onChanged: (value) =>
+                          setDialogState(() => inspected = value == true),
+                      activeColor: emerald,
+                      checkColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      title: Text(
+                        'I checked the tray, dispenser and previous dose outcome.',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: primaryTextColor,
+                          height: 1.35,
+                        ),
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: primaryTextColor,
+                        side: BorderSide(
+                          color: theme.dividerColor.withValues(alpha: 0.9),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: inspected
+                          ? () => Navigator.pop(dialogContext, true)
+                          : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: emerald,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: isDark
+                            ? const Color(0xFF272D34)
+                            : const Color(0xFFE2E8F0),
+                        disabledForegroundColor:
+                            isDark ? Colors.white38 : Colors.black38,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Confirm resume',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
-          )),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed:
-                  inspected ? () => Navigator.pop(dialogContext, true) : null,
-              child: const Text('Confirm resume'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
     if (confirmed != true ||
@@ -359,25 +496,164 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         _linkedDeviceId != deviceId) {
       return;
     }
+    final priorHeartbeatMs = _latestDeviceHeartbeatMs;
     setState(() => _resumingSchedules = true);
     try {
       await (widget.hardwareService ?? HardwareService.instance).sendCommand(
           deviceId: deviceId,
           expectedPatientUid: uid,
           type: 'resume_schedules');
+      var serverCleared = false;
+      try {
+        final refreshed = await _db
+            .collection('devices')
+            .doc(deviceId)
+            .get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 4));
+        serverCleared = refreshed.data()?['autoDispensePaused'] == false;
+      } catch (_) {}
       if (mounted && _uid == uid && _linkedDeviceId == deviceId) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Resume acknowledged by the dispenser. Check its next status update.')));
+        setState(() {
+          if (serverCleared) {
+            _resumedDeviceId = null;
+            _resumedAt = null;
+            _resumedFromHeartbeatMs = null;
+          } else {
+            _resumedDeviceId = deviceId;
+            _resumedAt = _now;
+            _resumedFromHeartbeatMs = priorHeartbeatMs;
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(serverCleared
+              ? 'Resume acknowledged by the dispenser. Automatic dispensing is active.'
+              : 'Resume acknowledged by the dispenser. Check its next status update.'),
+          backgroundColor: const Color(0xFF00A36C),
+        ));
       }
     } on HardwareCommandException catch (error) {
       if (mounted && _uid == uid && _linkedDeviceId == deviceId) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error.message),
+          backgroundColor: const Color(0xFFEF4444),
+        ));
       }
     } finally {
       if (mounted) setState(() => _resumingSchedules = false);
     }
+  }
+
+  Widget _buildSafetyNoticeCard({
+    required IconData icon,
+    required Color accentColor,
+    required String title,
+    required String detail,
+    String? secondaryTitle,
+    String? secondaryDetail,
+    Widget? action,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryTextColor = theme.colorScheme.onSurface;
+    final secondaryTextColor = primaryTextColor.withValues(alpha: 0.78);
+    final tintBg = Color.alphaBlend(
+      accentColor.withValues(alpha: isDark ? 0.14 : 0.08),
+      theme.cardTheme.color ?? theme.colorScheme.surface,
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tintBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.45),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: accentColor, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: primaryTextColor,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      detail,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: secondaryTextColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (secondaryTitle != null && secondaryDetail != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    secondaryTitle,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: primaryTextColor,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    secondaryDetail,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: secondaryTextColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (action != null) ...[
+            const SizedBox(height: 14),
+            action,
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _buildScheduleSafetyNotice() {
@@ -391,6 +667,18 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
         final live = verifiedOwner && HardwareService.isDeviceOnline(device);
         final pauseReported = device?['autoDispensePaused'] is bool;
         final paused = device?['autoDispensePaused'] == true;
+        final rawHeartbeat = device?['lastHeartbeat'];
+        final heartbeatMs =
+            rawHeartbeat is Timestamp ? rawHeartbeat.millisecondsSinceEpoch : null;
+        _latestDeviceHeartbeatMs = heartbeatMs;
+
+        final awaitingResumeHeartbeat = live &&
+            paused &&
+            _resumedDeviceId == _linkedDeviceId &&
+            _resumedAt != null &&
+            _now.difference(_resumedAt!) < const Duration(seconds: 45) &&
+            heartbeatMs == _resumedFromHeartbeatMs;
+
         if (live && pauseReported &&
             StandbyView.supportsFirmware(device?['firmwareVersion'])) {
           final fresh = StandbyView.espReportFresh(device, DateTime.now());
@@ -415,61 +703,75 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
                 : 'The dispenser has not confirmed that it is ready. Check the dispenser and contact support before relying on scheduled dispensing.';
           }
           if (title != null) {
-            return Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 4),
-                    Text(detail!),
-                    if (paused) ...[
-                      const SizedBox(height: 8),
-                      const Text('Automatic dispensing is paused', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const Text('The separate safety pause remains active. Inspect the dispenser before reviewing that pause.'),
-                    ],
-                  ],
-                ),
-              ),
+            return _buildSafetyNoticeCard(
+              icon: active == true
+                  ? Icons.bedtime_outlined
+                  : Icons.warning_amber_rounded,
+              accentColor: const Color(0xFFF59E0B),
+              title: title,
+              detail: detail!,
+              secondaryTitle:
+                  paused ? 'Automatic dispensing is paused' : null,
+              secondaryDetail: paused
+                  ? 'The separate safety pause remains active. Inspect the dispenser before reviewing that pause.'
+                  : null,
             );
           }
         }
         if (live && pauseReported && !paused) return const SizedBox.shrink();
-        return Card(
-          color: Theme.of(context).colorScheme.errorContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                  live && paused
-                      ? 'Automatic dispensing is paused'
-                      : 'Dispenser status unavailable',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text(live && paused
-                  ? 'Please inspect the last dose and the dispenser before resuming.'
-                  : 'The current scheduling status is unknown. Check the dispenser and its connection.'),
-              if (live &&
-                  paused &&
-                  !HardwareService.supportsScheduleResume(
-                      device?['firmwareVersion']))
-                const Text(
-                    'Update the dispenser firmware to v3.4.29 or newer to resume from the app.'),
-              if (live &&
-                  paused &&
-                  HardwareService.supportsScheduleResume(
-                      device?['firmwareVersion']))
-                TextButton(
-                  onPressed: _resumingSchedules ? null : _resumeSchedules,
-                  child: Text(_resumingSchedules
-                      ? 'Waiting for dispenser…'
-                      : 'Review and resume'),
-                ),
-            ]),
-          ),
+        if (awaitingResumeHeartbeat) {
+          return _buildSafetyNoticeCard(
+            icon: Icons.check_circle_outline_rounded,
+            accentColor: const Color(0xFF00A36C),
+            title: 'Automatic dispensing resumed',
+            detail:
+                'The dispenser confirmed your review and is syncing its updated status.',
+          );
+        }
+        final supportsResume = HardwareService.supportsScheduleResume(
+            device?['firmwareVersion']);
+        return _buildSafetyNoticeCard(
+          icon: live && paused
+              ? Icons.pause_circle_outline_rounded
+              : Icons.wifi_off_rounded,
+          accentColor: live && paused
+              ? const Color(0xFFEF4444)
+              : const Color(0xFFF59E0B),
+          title: live && paused
+              ? 'Automatic dispensing is paused'
+              : 'Dispenser status unavailable',
+          detail: live && paused
+              ? 'Please inspect the last dose and the dispenser before resuming.'
+              : 'The current scheduling status is unknown. Check the dispenser and its connection.',
+          secondaryTitle: live && paused && !supportsResume
+              ? 'Firmware update required'
+              : null,
+          secondaryDetail: live && paused && !supportsResume
+              ? 'Update the dispenser firmware to v3.4.29 or newer to resume from the app.'
+              : null,
+          action: live && paused && supportsResume
+              ? SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _resumingSchedules ? null : _resumeSchedules,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF00A36C),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.fact_check_outlined, size: 18),
+                    label: Text(
+                      _resumingSchedules
+                          ? 'Waiting for dispenser…'
+                          : 'Review and resume',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                )
+              : null,
         );
       },
     );

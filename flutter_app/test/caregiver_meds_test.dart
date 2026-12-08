@@ -401,6 +401,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(writes, 1);
     expect(find.textContaining('Resume acknowledged'), findsOneWidget);
+    expect(find.text('Automatic dispensing resumed'), findsOneWidget);
+    expect(find.text('Automatic dispensing is paused'), findsNothing);
+
+    await db.collection('devices').doc('SD-0124').update(<String, dynamic>{
+      'autoDispensePaused': false,
+      'lastHeartbeat': Timestamp.fromDate(DateTime.now()),
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Automatic dispensing resumed'), findsNothing);
+    expect(find.text('Automatic dispensing is paused'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     db.dispose();
   });
