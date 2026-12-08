@@ -523,6 +523,99 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     db.dispose();
   });
+
+  testWidgets(
+      'alerts deduplicate redundant reminders and support read/unread, delete, and clear',
+      (tester) async {
+    final earlier = today.subtract(const Duration(minutes: 6));
+    final latest = today.subtract(const Duration(minutes: 3));
+    final db = MemoryFirestore({
+      'notifications/patient-a/items/reminder_d1_r1': {
+        'title': 'Medication reminder',
+        'body': 'Confirm in SmartDose.',
+        'type': 'reminder',
+        'patientUid': 'patient-a',
+        'sourceLogId': 'd1',
+        'isRead': false,
+        'createdAt': Timestamp.fromDate(earlier),
+      },
+      'notifications/patient-a/items/reminder_d1_r2': {
+        'title': 'Medication reminder',
+        'body': 'Confirm in SmartDose.',
+        'type': 'reminder',
+        'patientUid': 'patient-a',
+        'sourceLogId': 'd1',
+        'isRead': false,
+        'createdAt': Timestamp.fromDate(latest),
+      },
+      'notifications/patient-a/items/missed_d2': {
+        'title': 'Missed dose (C2)',
+        'body': 'Not confirmed within 30 minutes.',
+        'type': 'missed',
+        'patientUid': 'patient-a',
+        'sourceLogId': 'd2',
+        'isRead': true,
+        'createdAt': Timestamp.fromDate(earlier),
+      },
+    });
+
+    await tester.pumpWidget(app(PatientAlertsTab(
+        firestore: db, currentUserUid: () => 'patient-a')));
+    await settle(tester);
+
+    // Two redundant reminders for d1 collapse into one card showing ×2.
+    expect(find.text('Medication reminder'), findsOneWidget);
+    expect(find.text('×2'), findsOneWidget);
+    expect(find.text('All (2)'), findsOneWidget);
+    expect(find.text('Unread (1)'), findsOneWidget);
+    expect(find.text('Read (1)'), findsOneWidget);
+
+    // Toggle reminder group read -> marks both docs read; Unread filter updates.
+    await tester.tap(find.byTooltip('Mark as read').first);
+    await settle(tester);
+    expect(
+        db.documents['notifications/patient-a/items/reminder_d1_r1']!['isRead'],
+        true);
+    expect(
+        db.documents['notifications/patient-a/items/reminder_d1_r2']!['isRead'],
+        true);
+    expect(find.text('Unread (0)'), findsOneWidget);
+
+    // Toggle back to unread -> marks both docs unread.
+    await tester.tap(find.byTooltip('Mark as unread').first);
+    await settle(tester);
+    expect(
+        db.documents['notifications/patient-a/items/reminder_d1_r1']!['isRead'],
+        false);
+    expect(
+        db.documents['notifications/patient-a/items/reminder_d1_r2']!['isRead'],
+        false);
+
+    // Delete collapsed reminder group -> removes both redundant reminder docs.
+    await tester.tap(find.byTooltip('Delete notification').first);
+    await settle(tester);
+    expect(
+        db.documents.containsKey('notifications/patient-a/items/reminder_d1_r1'),
+        false);
+    expect(
+        db.documents.containsKey('notifications/patient-a/items/reminder_d1_r2'),
+        false);
+    expect(find.text('Missed dose (C2)'), findsOneWidget);
+
+    // Clear all removes the remaining read missed alert after confirmation.
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear all (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(db.documents.containsKey('notifications/patient-a/items/missed_d2'),
+        false);
+    expect(find.text('No notifications yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    db.dispose();
+  });
 }
 
 class _Auth implements FirebaseAuth {

@@ -110,6 +110,8 @@ async function queueCaregiverSms(db: Firestore, options: {
 async function deliverAlertToRecipients(db: Firestore, messaging: Pick<Messaging, "sendEachForMulticast">, options: {
   kind: string;
   id: string;
+  inboxDocId?: string;
+  pushTag?: string;
   patientUid: string;
   deviceId: string;
   recipients: string[];
@@ -117,8 +119,10 @@ async function deliverAlertToRecipients(db: Firestore, messaging: Pick<Messaging
   pushNotification: {title: string; body: string};
   dataExtras?: Record<string, string>;
 }): Promise<number> {
-  const {kind, id, patientUid, deviceId, recipients, inAppAlert, pushNotification, dataExtras} = options;
+  const {kind, id, inboxDocId, pushTag, patientUid, deviceId, recipients, inAppAlert, pushNotification, dataExtras} = options;
   const {extra, ...alertText} = inAppAlert;
+  const targetInboxId = inboxDocId || `${kind}_${id}`;
+  const targetTag = pushTag || `${kind}_${id}`;
   let delivered = 0;
   for (const uid of recipients) {
     const receipt = db.doc(`notificationDeliveries/${kind}_${id}/recipients/${uid}`);
@@ -136,7 +140,7 @@ async function deliverAlertToRecipients(db: Firestore, messaging: Pick<Messaging
       if (prior.exists) return false;
       transaction.create(receipt, {state: "sending", patientUid, deviceId,
         startedAt: FieldValue.serverTimestamp()});
-      transaction.set(db.doc(`notifications/${uid}/items/${kind}_${id}`), {
+      transaction.set(db.doc(`notifications/${uid}/items/${targetInboxId}`), {
         ...alertText, ...(extra || {}), type: kind, patientUid, deviceId, logId: id,
         isRead: false, createdAt: FieldValue.serverTimestamp(),
       });
@@ -152,8 +156,8 @@ async function deliverAlertToRecipients(db: Firestore, messaging: Pick<Messaging
         // Lock-screen text is deliberately generic; details require app auth.
         notification: pushNotification,
         data: {recipientUid: uid, patientUid, deviceId, logId: id, type: kind, ...(dataExtras || {})},
-        android: {priority: "high", collapseKey: `${kind}_${id}`,
-          notification: {tag: `${kind}_${id}`, channelId: ANDROID_ALERT_CHANNEL_ID}},
+        android: {priority: "high", collapseKey: targetTag,
+          notification: {tag: targetTag, channelId: ANDROID_ALERT_CHANNEL_ID}},
       });
       const removals = result.responses.flatMap((response, index) => {
         const code = response.error?.code;
@@ -280,6 +284,52 @@ function serializeSync<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+async function resolvePriorDoseAlerts(
+  db: Firestore,
+  logId: string,
+  recipients: string[],
+): Promise<void> {
+  for (const uid of recipients) {
+    const itemsRef = db.collection(`notifications/${uid}/items`);
+    const [dispenseSnap, reminderSnap, linkedSnaps] = await Promise.all([
+      itemsRef.doc(`dispense_${logId}`).get(),
+      itemsRef.doc(`reminder_${logId}`).get(),
+      itemsRef.where("sourceLogId", "==", logId).limit(25).get(),
+    ]);
+    const batch = db.batch();
+    const seen = new Set<string>();
+    let writes = 0;
+    if (dispenseSnap.exists && dispenseSnap.get("isRead") === false) {
+      batch.update(dispenseSnap.ref, {isRead: true});
+      seen.add(dispenseSnap.id);
+      writes++;
+    }
+    for (const doc of [reminderSnap, ...linkedSnaps.docs]) {
+      if (!doc.exists || seen.has(doc.id)) continue;
+      seen.add(doc.id);
+      const type = doc.get("type");
+      if (type === "reminder") {
+        batch.delete(doc.ref);
+        writes++;
+      } else if (type === "dispense" && doc.get("isRead") === false) {
+        batch.update(doc.ref, {isRead: true});
+        writes++;
+      }
+    }
+    if (writes > 0) await batch.commit();
+  }
+}
+
+async function markInboxDocRead(db: Firestore, docId: string, recipients: string[]): Promise<void> {
+  for (const uid of recipients) {
+    const ref = db.doc(`notifications/${uid}/items/${docId}`);
+    const snap = await ref.get();
+    if (snap.exists && snap.get("isRead") === false) {
+      await ref.update({isRead: true});
+    }
+  }
+}
+
 export function syncDoseReminderOnUpdate(db: Firestore, logId: string,
   after: Record<string, unknown> | undefined,
   messaging?: Pick<Messaging, "sendEachForMulticast">,
@@ -289,18 +339,33 @@ export function syncDoseReminderOnUpdate(db: Firestore, logId: string,
   }
   return serializeSync(logId, async () => {
     const reminderRef = db.doc(`doseReminders/${logId}`);
-    const hadActiveReminder = await db.runTransaction(async (tx) => {
+    const reminderMeta = await db.runTransaction(async (tx) => {
       const snap = await tx.get(reminderRef);
-      if (!snap.exists) return false;
+      if (!snap.exists) return null;
       const wasActive = snap.get("active") === true;
       if (wasActive) {
         tx.update(reminderRef, {active: false, updatedAt: FieldValue.serverTimestamp()});
       }
-      return true;
+      return {
+        patientUid: typeof snap.get("patientUid") === "string" ? snap.get("patientUid") as string : null,
+        deviceId: typeof snap.get("deviceId") === "string" ? snap.get("deviceId") as string : null,
+      };
     });
+    const hadActiveReminder = reminderMeta !== null;
 
     const status = after.status;
     const confirmedIntake = status === "taken" || status === "late";
+    const resolvedDose = confirmedIntake || status === "missed";
+    const targetPatient = typeof after.patientUid === "string" ?
+      after.patientUid : (reminderMeta?.patientUid ?? null);
+    const targetDevice = typeof after.deviceId === "string" ?
+      after.deviceId : (reminderMeta?.deviceId ?? null);
+    if (resolvedDose && targetPatient && targetDevice) {
+      const linkedCaregivers = await verifyDevicePatientBinding(db, targetPatient, targetDevice);
+      if (linkedCaregivers) {
+        await resolvePriorDoseAlerts(db, logId, [...new Set([targetPatient, ...linkedCaregivers])]);
+      }
+    }
     const transitionedFromDispensed = before ? before.status === "dispensed" :
       (hadActiveReminder || Boolean(after.patientConfirmedBy));
     if (!messaging || !confirmedIntake || !transitionedFromDispensed) return 0;
@@ -471,6 +536,7 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
     const slotLabel = formatSlotLabel(logData) || (typeof data.slotLabel === "string" ? data.slotLabel : "");
     const recipients = [...new Set([patientUid, ...caregiverUids])];
     if (action.type === "missed") {
+      await resolvePriorDoseAlerts(db, logId, recipients);
       await queueCaregiverSms(db, {
         patientUid,
         deviceId,
@@ -502,6 +568,8 @@ export async function processDoseReminders(db: Firestore, messaging: Pick<Messag
     totalDelivered += await deliverAlertToRecipients(db, messaging, {
       kind: "reminder",
       id: `${logId}_r${action.count}`,
+      inboxDocId: `reminder_${logId}`,
+      pushTag: `reminder_${logId}`,
       patientUid,
       deviceId,
       recipients,
@@ -651,6 +719,7 @@ export async function processMedicationSchedules(db: Firestore, messaging: Pick<
       });
       if (!claimedMissed) continue;
 
+      await markInboxDocRead(db, `reminder_sched_${stateId}`, recipients);
       await queueCaregiverSms(db, {
         patientUid,
         deviceId,

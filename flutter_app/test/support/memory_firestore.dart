@@ -240,6 +240,14 @@ class MemoryBatch implements WriteBatch {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #delete) {
+      final reference = invocation.positionalArguments[0] as MemoryDocument;
+      changes.add(() {
+        database.documents.remove(reference.documentPath);
+        database.writes.add(reference.documentPath);
+      });
+      return this;
+    }
     if (invocation.memberName == #update || invocation.memberName == #set) {
       final reference = invocation.positionalArguments[0] as MemoryDocument;
       final data =

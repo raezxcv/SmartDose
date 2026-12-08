@@ -184,14 +184,19 @@ test('3-minute reminder push notifications repeat until dose is confirmed taken'
     assert.equal(msg.android.notification.channelId, 'smartdose_alerts');
     assert.doesNotMatch(JSON.stringify(msg.notification), /Private|medication/i);
   }
-  assert.equal((await db.doc(`notifications/${patientUid}/items/reminder_dose-1_r1`).get()).exists, true);
+  assert.equal((await db.doc(`notifications/${patientUid}/items/reminder_dose-1`).get()).exists, true);
   assert.equal(await processDoseReminders(db, messaging, t0 + 3 * 60 * 1000), 0);
   assert.equal(await processDoseReminders(db, messaging, t0 + 6 * 60 * 1000), 2);
   assert.equal(sent.length, 6);
+  const inboxReminders = (await db.collection(`notifications/${patientUid}/items`).where('type', '==', 'reminder').get()).docs;
+  assert.equal(inboxReminders.length, 1);
+  assert.equal(inboxReminders[0].get('reminderNumber'), 2);
 
   await db.doc('dispensingLogs/dose-1').update({status: 'taken'});
   await syncDoseReminderOnUpdate(db, 'dose-1', {status: 'taken'});
   assert.equal((await db.doc('doseReminders/dose-1').get()).get('active'), false);
+  assert.equal((await db.doc(`notifications/${patientUid}/items/dispense_dose-1`).get()).get('isRead'), true);
+  assert.equal((await db.doc(`notifications/${patientUid}/items/reminder_dose-1`).get()).exists, false);
   assert.equal(await processDoseReminders(db, messaging, t0 + 9 * 60 * 1000), 0);
 });
 test('taken confirmation sends push + caregiver SMS and never duplicates on retry', async () => {
@@ -256,6 +261,8 @@ test('unconfirmed dispensed dose escalates to missed push + SMS at 30 minutes', 
   assert.equal(sent[18].data.type, 'missed');
   assert.equal((await db.doc('doseReminders/dose-miss-1').get()).get('active'), false);
   assert.equal((await db.doc('doseReminders/dose-miss-1').get()).get('missedNotified'), true);
+  assert.equal((await db.doc(`notifications/${patientUid}/items/dispense_dose-miss-1`).get()).get('isRead'), true);
+  assert.equal((await db.doc(`notifications/${patientUid}/items/reminder_dose-miss-1`).get()).exists, false);
   assert.equal((await db.doc('dispensingLogs/dose-miss-1').get()).get('status'), 'missed');
   assert.match((await db.doc('dispensingLogs/dose-miss-1').get()).get('reason'), /30 minutes/);
   const sms = (await db.collection('sms_queue').get()).docs;
