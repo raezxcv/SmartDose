@@ -230,7 +230,8 @@ service cloud.firestore {
         && request.resource.data.status == 'taken'
         && request.resource.data.patientConfirmedBy == request.auth.uid
         && request.resource.data.patientConfirmedAt == request.time;
-      allow delete: if false;
+      allow delete: if patientOperator(resource.data.get('patientUid', ''))
+        || (signedIn() && request.auth.uid == resource.data.get('patientUid', ''));
     }
     match /pushTokens/{uid}/items/{installationId} {
       allow read, delete: if signedIn() && request.auth.uid == uid;

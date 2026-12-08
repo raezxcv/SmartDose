@@ -616,6 +616,82 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     db.dispose();
   });
+
+  testWidgets(
+      'history supports deleting single records, detail-sheet delete, and clearing issues or period records',
+      (tester) async {
+    final db = MemoryFirestore({
+      'dispensingLogs/d_taken': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'medicationName': 'Metformin',
+        'status': 'taken',
+        'irVerified': true,
+        'timestamp': Timestamp.fromDate(today),
+      },
+      'dispensingLogs/d_missed': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'medicationName': 'Atorvastatin',
+        'status': 'missed',
+        'timestamp': Timestamp.fromDate(today.subtract(const Duration(minutes: 10))),
+      },
+      'dispensingLogs/d_unknown': {
+        'patientUid': 'patient-a',
+        'deviceId': 'SD-0124',
+        'medicationName': 'Vitamin D',
+        'status': 'mystery',
+        'timestamp': Timestamp.fromDate(today.subtract(const Duration(minutes: 20))),
+      },
+    });
+
+    await tester.pumpWidget(app(PatientHistoryTab(
+      firestore: db,
+      currentUserUid: () => 'patient-a',
+      now: () => today,
+    )));
+    await settle(tester);
+
+    expect(find.text('Metformin'), findsOneWidget);
+    expect(find.text('Atorvastatin'), findsOneWidget);
+    expect(find.text('Vitamin D'), findsOneWidget);
+
+    // 1. Delete via detail sheet.
+    await tester.ensureVisible(find.text('Metformin'));
+    await tester.tap(find.text('Metformin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete record'), findsOneWidget);
+    await tester.ensureVisible(find.text('Delete record'));
+    await tester.tap(find.text('Delete record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(db.documents.containsKey('dispensingLogs/d_taken'), false);
+    expect(find.text('Metformin'), findsNothing);
+
+    // 2. Delete via per-card delete button.
+    await tester.ensureVisible(find.byTooltip('Delete record').first);
+    await tester.tap(find.byTooltip('Delete record').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(db.documents.containsKey('dispensingLogs/d_missed'), false);
+    expect(find.text('Atorvastatin'), findsNothing);
+
+    // 3. Delete remaining issue record via Clear -> Clear issues.
+    await tester.ensureVisible(find.text('Clear'));
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear issues (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Clear records'));
+    await tester.pumpAndSettle();
+    expect(db.documents.containsKey('dispensingLogs/d_unknown'), false);
+    expect(find.text('No records found'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    db.dispose();
+  });
 }
 
 class _Auth implements FirebaseAuth {

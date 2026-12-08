@@ -36,9 +36,157 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
   Stream<QuerySnapshot<Map<String, dynamic>>>? _schedulesStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _weeklyLogsStream;
   final Set<String> _confirming = {};
+  final Set<String> _deletingLogIds = {};
+  bool _clearingHistory = false;
   String? get _actorUid => widget.currentUserUid != null
       ? widget.currentUserUid!()
       : FirebaseAuth.instance.currentUser?.uid;
+
+  bool _isDeletableRecord(Map<String, dynamic> item) {
+    final docId = item['docId'];
+    return _uid != null &&
+        item['isDerived'] != true &&
+        docId is String &&
+        docId.isNotEmpty;
+  }
+
+  bool _isIssueRecord(Map<String, dynamic> item) {
+    const keptOutcomes = {
+      'taken',
+      'late',
+      'dispensed',
+      'partial',
+      'emergency',
+    };
+    return !keptOutcomes.contains(doseOutcome(item));
+  }
+
+  Future<bool> _confirmDeleteDialog({
+    required String title,
+    required String message,
+    String confirmLabel = 'Delete',
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  Future<bool> _deleteLogDocs(List<String> docIds) async {
+    final uid = _uid;
+    if (uid == null || docIds.isEmpty) return false;
+    final pending = docIds.where((id) => !_deletingLogIds.contains(id)).toList();
+    if (pending.isEmpty) return false;
+    if (mounted) {
+      setState(() => _deletingLogIds.addAll(pending));
+    } else {
+      _deletingLogIds.addAll(pending);
+    }
+    try {
+      final logsRef = _db.collection('dispensingLogs');
+      if (pending.length == 1) {
+        await logsRef.doc(pending.first).delete().timeout(widget.loadTimeout);
+      } else {
+        for (var start = 0; start < pending.length; start += 450) {
+          final batch = _db.batch();
+          for (final id in pending.skip(start).take(450)) {
+            batch.delete(logsRef.doc(id));
+          }
+          await batch.commit().timeout(widget.loadTimeout);
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(pending.length == 1
+              ? 'History record deleted.'
+              : '${pending.length} history records deleted.'),
+        ));
+      }
+      return true;
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error.code == 'permission-denied'
+              ? 'Delete permission was denied. Check your connection and Firestore rules.'
+              : 'Could not delete history record. Check your connection and try again.'),
+          backgroundColor: const Color(0xFFEF4444),
+        ));
+      }
+      return false;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Could not delete history record. Check your connection and try again.'),
+          backgroundColor: Color(0xFFEF4444),
+        ));
+      }
+      return false;
+    } finally {
+      if (mounted) {
+        setState(() => _deletingLogIds.removeAll(pending));
+      } else {
+        _deletingLogIds.removeAll(pending);
+      }
+    }
+  }
+
+  Future<void> _deleteSingleRecord(
+    Map<String, dynamic> item, {
+    BuildContext? sheetContext,
+  }) async {
+    if (!_isDeletableRecord(item)) return;
+    final docId = item['docId'] as String;
+    final name = (item['medicationName'] as String? ?? 'Medication').trim();
+    final label = name.isNotEmpty ? name : 'this medication';
+    final confirmed = await _confirmDeleteDialog(
+      title: 'Delete history record?',
+      message: 'Permanently remove the $label record from medication history?',
+    );
+    if (!confirmed || !mounted) return;
+    final deleted = await _deleteLogDocs([docId]);
+    if (deleted && sheetContext != null && sheetContext.mounted) {
+      Navigator.pop(sheetContext);
+    }
+  }
+
+  Future<void> _clearHistoryRecords({
+    required List<String> docIds,
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    if (_clearingHistory || docIds.isEmpty) return;
+    final confirmed = await _confirmDeleteDialog(
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _clearingHistory = true);
+    try {
+      await _deleteLogDocs(docIds);
+    } finally {
+      if (mounted) setState(() => _clearingHistory = false);
+    }
+  }
 
   Future<void> _confirmTaken(
       Map<String, dynamic> item, BuildContext sheet) async {
@@ -231,13 +379,17 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: cardBgColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.88,
         ),
-        child: SingleChildScrollView(
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: cardBgColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -481,9 +633,34 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   ),
                 ),
               ],
+              if (_isDeletableRecord(item)) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFEF4444),
+                      side: BorderSide(
+                          color: const Color(0xFFEF4444)
+                              .withValues(alpha: 0.45)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24)),
+                    ),
+                    onPressed: _deletingLogIds.contains(item['docId'])
+                        ? null
+                        : () => _deleteSingleRecord(item, sheetContext: ctx),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                    label: const Text('Delete record',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1130,27 +1307,141 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                   .add(ev);
             }
 
+            final deletableDocIds = allEvents
+                .where(_isDeletableRecord)
+                .map((ev) => ev['docId'] as String)
+                .toList();
+            final issueDocIds = allEvents
+                .where((ev) => _isDeletableRecord(ev) && _isIssueRecord(ev))
+                .map((ev) => ev['docId'] as String)
+                .toList();
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: grouped.entries.map((entry) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12, top: 4),
-                      child: Text(
-                        entry.key,
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: primaryTextColor),
-                      ),
+              children: [
+                if (deletableDocIds.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${allEvents.length} record${allEvents.length == 1 ? '' : 's'}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: secondaryTextColor,
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          enabled: !_clearingHistory,
+                          tooltip: 'Clear history',
+                          onSelected: (value) {
+                            if (value == 'clear_issues') {
+                              _clearHistoryRecords(
+                                docIds: issueDocIds,
+                                title: 'Clear missed & unknown records?',
+                                message:
+                                    'Remove ${issueDocIds.length} missed, failed, or unknown record${issueDocIds.length == 1 ? '' : 's'} from $_historyFilter?',
+                                confirmLabel: 'Clear records',
+                              );
+                            } else if (value == 'clear_all') {
+                              _clearHistoryRecords(
+                                docIds: deletableDocIds,
+                                title: 'Clear history for $_historyFilter?',
+                                message:
+                                    'Permanently delete all ${deletableDocIds.length} saved history record${deletableDocIds.length == 1 ? '' : 's'} in $_historyFilter?',
+                                confirmLabel: 'Clear all',
+                              );
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            PopupMenuItem<String>(
+                              value: 'clear_issues',
+                              enabled: issueDocIds.isNotEmpty,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.cleaning_services_outlined,
+                                      size: 16),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      'Clear issues (${issueDocIds.length})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'clear_all',
+                              enabled: deletableDocIds.isNotEmpty,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.delete_sweep_outlined,
+                                      size: 16, color: Color(0xFFEF4444)),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      'Clear all in $_historyFilter (${deletableDocIds.length})',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: Color(0xFFEF4444)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444)
+                                  .withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.delete_sweep_outlined,
+                                    size: 15, color: Color(0xFFEF4444)),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Clear',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFEF4444),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    ...entry.value.map((item) => _buildHistoryCard(item)),
-                    const SizedBox(height: 8),
-                  ],
-                );
-              }).toList(),
+                  ),
+                ...grouped.entries.map((entry) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12, top: 4),
+                        child: Text(
+                          entry.key,
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: primaryTextColor),
+                        ),
+                      ),
+                      ...entry.value.map((item) => _buildHistoryCard(item)),
+                      const SizedBox(height: 8),
+                    ],
+                  );
+                }),
+              ],
             );
           },
         );
@@ -1321,6 +1612,24 @@ class _PatientHistoryTabState extends State<PatientHistoryTab> {
                     fontSize: 12, fontWeight: FontWeight.bold, color: textCol),
               ),
             ),
+            if (_isDeletableRecord(item)) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: _deletingLogIds.contains(item['docId'])
+                    ? null
+                    : () => _deleteSingleRecord(item),
+                tooltip: 'Delete record',
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  size: 19,
+                  color: secondaryTextColor,
+                ),
+                constraints:
+                    const BoxConstraints(minWidth: 32, minHeight: 32),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ],
         ),
       ),

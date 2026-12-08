@@ -3900,6 +3900,8 @@ void cloudSetFailedResult(const HardwareRequest& request, const String& error) {
 }
 
 void cloudProcessResult(unsigned long& lastHeartbeatMs) {
+  static bool cloudResumeHeartbeatSynced = false;
+  static uint8_t cloudResumeHeartbeatTries = 0;
   if (!cloudRequestInFlight) return;
   if (!cloudHasResult && xQueueReceive(hardwareResultQueue, &cloudResult, 0) == pdTRUE) {
     if (strcmp(cloudResult.commandId, cloudRequest.commandId) || cloudResult.kind != cloudRequest.kind ||
@@ -3910,11 +3912,16 @@ void cloudProcessResult(unsigned long& lastHeartbeatMs) {
     }
     cloudHasResult = true;
     cloudLastResultTry = 0;
+    cloudResumeHeartbeatSynced = false;
+    cloudResumeHeartbeatTries = 0;
   }
   if (!cloudHasResult || (cloudLastResultTry && millis() - cloudLastResultTry < 2500)) return;
   cloudLastResultTry = millis();
-  if (cloudRequest.kind == HW_RESUME_SCHEDULES && cloudResult.ok) {
-    lastHeartbeatMs = pushHeartbeat() ? millis() : 0;
+  if (cloudRequest.kind == HW_RESUME_SCHEDULES && cloudResult.ok && !cloudResumeHeartbeatSynced) {
+    cloudResumeHeartbeatTries++;
+    cloudResumeHeartbeatSynced = pushHeartbeat();
+    lastHeartbeatMs = cloudResumeHeartbeatSynced ? millis() : 0;
+    if (!cloudResumeHeartbeatSynced && cloudResumeHeartbeatTries < 2) return;
   }
   bool acknowledged = !cloudRequest.commandId[0] || finishHardwareCommand(
     "/hardware/" + DEVICE_ID + "/commands/" + cloudRequest.commandId,
@@ -3931,6 +3938,8 @@ void cloudProcessResult(unsigned long& lastHeartbeatMs) {
   cloudRequestInFlight = false;
   cloudRemoteHold = false;
   cloudRequest = {};
+  cloudResumeHeartbeatSynced = false;
+  cloudResumeHeartbeatTries = 0;
 }
 
 bool cloudQueueHasUnfinishedCommand() {

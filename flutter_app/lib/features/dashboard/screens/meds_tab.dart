@@ -82,7 +82,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
     _selectedSection = widget.initialSection;
     _generateWeekDays();
     _initStreams();
-    _deviceStatusTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _deviceStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && _selectedSection == 'schedule') setState(() {});
     });
   }
@@ -504,13 +504,19 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           expectedPatientUid: uid,
           type: 'resume_schedules');
       var serverCleared = false;
+      var refreshedHeartbeatMs = priorHeartbeatMs;
       try {
         final refreshed = await _db
             .collection('devices')
             .doc(deviceId)
             .get(const GetOptions(source: Source.server))
             .timeout(const Duration(seconds: 4));
-        serverCleared = refreshed.data()?['autoDispensePaused'] == false;
+        final refreshedData = refreshed.data();
+        serverCleared = refreshedData?['autoDispensePaused'] == false;
+        final rawHeartbeat = refreshedData?['lastHeartbeat'];
+        if (rawHeartbeat is Timestamp) {
+          refreshedHeartbeatMs = rawHeartbeat.millisecondsSinceEpoch;
+        }
       } catch (_) {}
       if (mounted && _uid == uid && _linkedDeviceId == deviceId) {
         setState(() {
@@ -521,7 +527,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
           } else {
             _resumedDeviceId = deviceId;
             _resumedAt = _now;
-            _resumedFromHeartbeatMs = priorHeartbeatMs;
+            _resumedFromHeartbeatMs = refreshedHeartbeatMs;
           }
         });
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -676,7 +682,7 @@ class _PatientMedsTabState extends State<PatientMedsTab> {
             paused &&
             _resumedDeviceId == _linkedDeviceId &&
             _resumedAt != null &&
-            _now.difference(_resumedAt!) < const Duration(seconds: 45) &&
+            _now.difference(_resumedAt!) < const Duration(seconds: 75) &&
             heartbeatMs == _resumedFromHeartbeatMs;
 
         if (live && pauseReported &&

@@ -415,6 +415,54 @@ void main() {
     db.dispose();
   });
   testWidgets(
+      'intermediate heartbeat during resume command does not keep the paused banner stuck',
+      (tester) async {
+    final initialHeartbeat = DateTime.now().subtract(const Duration(seconds: 20));
+    final device = <String, dynamic>{
+      'deviceId': 'SD-0124',
+      'patientUid': 'patient-a',
+      'isOnline': true,
+      'lastHeartbeat': Timestamp.fromDate(initialHeartbeat),
+      'autoDispensePaused': true,
+      'firmwareVersion': 'v3.4.29',
+    };
+    final docs = emptyDevice();
+    docs['devices/SD-0124'] = device;
+    final db = _MemoryFirestore(docs);
+    final service = HardwareService(
+      getIdToken: (_) async => 'token',
+      readDevice: (_) async => device,
+      newId: () => 'resume-race-1',
+      client: MockClient((request) async {
+        if (request.method == 'PUT') {
+          await db.collection('devices').doc('SD-0124').update(<String, dynamic>{
+            'lastHeartbeat': Timestamp.fromDate(DateTime.now()),
+            'autoDispensePaused': true,
+          });
+          return http.Response('{}', 200);
+        }
+        if (request.url.path.endsWith('resume-race-1.json')) {
+          return http.Response(
+              '{"id":"resume-race-1","status":"completed"}', 200);
+        }
+        return http.Response('null', 200);
+      }),
+    );
+    await tester.pumpWidget(
+        _medicationScreen(db, section: 'schedule', hardwareService: service));
+    await settleData(tester);
+    await tester.tap(find.text('Review and resume'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.tap(find.text('Confirm resume'));
+    await tester.pumpAndSettle();
+    expect(find.text('Automatic dispensing resumed'), findsOneWidget);
+    expect(find.text('Automatic dispensing is paused'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.dispose();
+  });
+  testWidgets(
       'schedule warns when the latest device reports automatic dosing paused',
       (tester) async {
     final docs = emptyDevice();

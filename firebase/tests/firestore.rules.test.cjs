@@ -703,3 +703,19 @@ test('firmware schedule projection returns all supported records without unrelat
     assert.ok(Object.keys(row.document.fields).every(field => selected.includes(field)));
   }
 });
+
+test('patient and linked caregiver can delete dispensing logs, while outsiders and hardware cannot', async () => {
+  await adminCommit({
+    'dispensingLogs/del-patient': { deviceId, patientUid: 'patient-a', status: 'missed', timestamp: new Date() },
+    'dispensingLogs/del-caregiver': { deviceId, patientUid: 'patient-a', status: 'unknown', timestamp: new Date() },
+  });
+  for (const database of [unrelated, admin, anonymous, device, caregiver]) {
+    await denied(deleteDoc(doc(database, 'dispensingLogs', 'del-patient')));
+  }
+  await updateDoc(doc(patient, 'patientHardwareAccess', 'patient-a'), {
+    caregiverUids: ['caregiver-a'],
+    updatedAt: serverTimestamp(),
+  });
+  await deleteDoc(doc(caregiver, 'dispensingLogs', 'del-caregiver'));
+  await deleteDoc(doc(patient, 'dispensingLogs', 'del-patient'));
+});
